@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "2a5af3cc-e0b8-4e2f-a1b9-f9a8b20cd16d",
     "name": "Level Up Backend",
-    "description": "Postman collection for the Level Up REST API.",
+    "description": "Postman collection for the Level Up REST API. Includes a demo account and smart demo workout data workflow.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -40,6 +40,16 @@
       "key": "setId",
       "value": "",
       "type": "string"
+    },
+    {
+      "key": "demoEmail",
+      "value": "test@example.com",
+      "type": "string"
+    },
+    {
+      "key": "demoPassword",
+      "value": "password123",
+      "type": "string"
     }
   ],
   "auth": {
@@ -71,7 +81,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Test User\",\n  \"email\": \"test@example.com\",\n  \"password\": \"password123\"\n}",
+              "raw": "{\n  \"name\": \"Test User\",\n  \"email\": \"{{demoEmail}}\",\n  \"password\": \"{{demoPassword}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -112,7 +122,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"test@example.com\",\n  \"password\": \"password123\"\n}",
+              "raw": "{\n  \"email\": \"{{demoEmail}}\",\n  \"password\": \"{{demoPassword}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -120,6 +130,62 @@
               }
             },
             "url": "{{baseUrl}}/api/v1/auth/login"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Demo Data",
+      "description": "Use Login first. These requests inspect realistic seeded workouts and PR history.",
+      "item": [
+        {
+          "name": "Find Barbell Bench Press",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const exercise = pm.response.json().find(item => item.name === \"Barbell Bench Press\");",
+                  "  if (exercise) pm.collectionVariables.set(\"exerciseId\", exercise.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/exercises"
+          },
+          "response": []
+        },
+        {
+          "name": "Demo Dashboard",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/analytics/dashboard?userId={{userId}}"
+          },
+          "response": []
+        },
+        {
+          "name": "Demo Personal Records",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/prs?userId={{userId}}"
+          },
+          "response": []
+        },
+        {
+          "name": "Bench Press Analytics",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/analytics/exercises/{{exerciseId}}?userId={{userId}}"
           },
           "response": []
         }
