@@ -43,6 +43,36 @@ Existing users created before password authentication retain their fitness data,
 
 ## REST API
 
+The existing authentication, workout, exercise, PR and analytics endpoints remain under `/api/v1`.
+Additional implementation endpoints include:
+
+- `GET/PUT /api/v1/profile`
+- `POST /api/v1/programmes/generate`
+- `POST /api/v1/programmes/{id}/activate`
+- `GET /api/v1/programmes/active`
+- `GET /api/v1/programmes/history`
+- `GET /api/v1/schedules`
+- `POST /api/v1/schedules/{id}/start`
+- `POST /api/v1/schedules/{id}/reschedule`
+- `POST /api/v1/schedules/{id}/complete`
+- `POST /api/v1/schedules/{id}/miss`
+- `GET /api/v1/schedules/adherence`
+- `PUT/GET/DELETE /api/v1/body-weight`
+- `PUT/GET/DELETE /api/v1/nutrition`
+- `POST /api/v1/nutrition/copy-previous`
+- `GET /api/v1/analytics/reports/weekly`
+- `GET /api/v1/analytics/reports/monthly`
+- `GET /api/v1/analytics/exercises/{exerciseId}/classification`
+- `POST /api/v1/programmes/{id}/complete`
+- `POST /api/v1/programmes/adaptive/analyze`
+- `GET /api/v1/programmes/modifications`
+- `GET /api/v1/programmes/modifications/pending`
+- `POST /api/v1/programmes/modifications/{id}/approve`
+- `POST /api/v1/programmes/modifications/{id}/reject`
+- `GET /api/v1/programmes/coaching/explanation`
+- `PUT /api/v1/exercises/{id}`
+- `GET /api/v1/exercises/filter`
+
 All training endpoints are under `/api/v1`. UUIDs are used for identifiers. JSON date fields use ISO-8601 (`YYYY-MM-DD` for workout dates and UTC instants for timestamps). Validation failures use the common API error response.
 
 ### Authentication

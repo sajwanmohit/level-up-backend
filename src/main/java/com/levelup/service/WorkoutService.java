@@ -37,6 +37,16 @@ public class WorkoutService {
         workout.update(r.workoutDate(), r.startedAt(), r.completedAt(), r.name(), r.notes());
         return WorkoutResponse.from(workout);
     }
+    public WorkoutResponse start(UUID id, UUID authenticatedUserId) {
+        Workout workout=workout(id,authenticatedUserId);
+        workout.start();
+        return WorkoutResponse.from(workout);
+    }
+    public WorkoutResponse complete(UUID id, UUID authenticatedUserId) {
+        Workout workout=workout(id,authenticatedUserId);
+        workout.complete();
+        return WorkoutResponse.from(workout);
+    }
     @Transactional(readOnly = true)
     public List<WorkoutResponse> list(UUID userId, UUID authenticatedUserId, LocalDate from, LocalDate to) {
         requireOwner(userId, authenticatedUserId);
