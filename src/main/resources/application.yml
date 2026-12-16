@@ -14,7 +14,7 @@ server:
 app:
   auth:
     jwt-signing-key: ${JWT_SECRET:${JWT_SIGNING_KEY}}
-    token-expiration-seconds: ${AUTH_TOKEN_EXPIRATION_SECONDS}
+    token-expiration-seconds: ${AUTH_TOKEN_EXPIRATION_SECONDS:900}
 springdoc:
   swagger-ui:
     path: /swagger-ui.html
