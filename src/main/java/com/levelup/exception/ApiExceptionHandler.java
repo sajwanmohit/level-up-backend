@@ -19,6 +19,8 @@ public class ApiExceptionHandler {
     public record ApiError(Instant timestamp, int status, String error, String message, String path) {}
     @ExceptionHandler(ResourceNotFoundException.class)
     ResponseEntity<ApiError> notFound(ResourceNotFoundException ex, HttpServletRequest request) { return response(HttpStatus.NOT_FOUND, "NOT_FOUND", ex.getMessage(), request); }
+    @ExceptionHandler(ConflictException.class)
+    ResponseEntity<ApiError> conflict(ConflictException ex, HttpServletRequest request) { return response(HttpStatus.CONFLICT, "CONFLICT", ex.getMessage(), request); }
     @ExceptionHandler(BadCredentialsException.class)
     ResponseEntity<ApiError> invalidCredentials(HttpServletRequest request) {
         return response(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Invalid email or password", request);
@@ -27,10 +29,13 @@ public class ApiExceptionHandler {
     ResponseEntity<ApiError> forbidden(HttpServletRequest request) {
         return response(HttpStatus.FORBIDDEN, "FORBIDDEN", "User does not own this resource", request);
     }
-    @ExceptionHandler({IllegalArgumentException.class, DataIntegrityViolationException.class})
-    ResponseEntity<ApiError> badRequest(RuntimeException ex, HttpServletRequest request) {
-        String message = ex instanceof DataIntegrityViolationException ? "Request conflicts with existing data" : ex.getMessage();
-        return response(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", message, request);
+    @ExceptionHandler(IllegalArgumentException.class)
+    ResponseEntity<ApiError> badRequest(IllegalArgumentException ex, HttpServletRequest request) {
+        return response(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", ex.getMessage(), request);
+    }
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    ResponseEntity<ApiError> dataConflict(HttpServletRequest request) {
+        return response(HttpStatus.CONFLICT, "CONFLICT", "Request conflicts with existing data", request);
     }
     @ExceptionHandler(MethodArgumentNotValidException.class)
     ResponseEntity<ApiError> validation(MethodArgumentNotValidException ex, HttpServletRequest request) {

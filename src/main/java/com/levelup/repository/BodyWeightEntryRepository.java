@@ -7,5 +7,6 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 public interface BodyWeightEntryRepository extends JpaRepository<BodyWeightEntry,UUID>{
  Optional<BodyWeightEntry> findByUserIdAndEntryDate(UUID userId,LocalDate entryDate);
+ Optional<BodyWeightEntry> findFirstByUserIdOrderByEntryDateDesc(UUID userId);
  List<BodyWeightEntry> findByUserIdAndEntryDateBetweenOrderByEntryDateAsc(UUID userId,LocalDate from,LocalDate to);
 }

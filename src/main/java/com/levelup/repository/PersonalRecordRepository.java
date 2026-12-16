@@ -15,6 +15,9 @@ public interface PersonalRecordRepository extends JpaRepository<PersonalRecord, 
     List<PersonalRecord> findByUserIdAndExerciseIdOrderByAchievedAtDesc(UUID userId, UUID exerciseId);
     Optional<PersonalRecord> findTopByUserIdAndExerciseIdAndTypeOrderByValueDesc(UUID userId, UUID exerciseId, PRType type);
     long countByUserIdAndExerciseId(UUID userId, UUID exerciseId);
+    long countByUserId(UUID userId);
     List<PersonalRecord> findByWorkoutSetExerciseSessionWorkoutId(UUID workoutId);
     List<PersonalRecord> findByWorkoutSetId(UUID setId);
+    @EntityGraph(attributePaths = {"user", "exercise", "workoutSet", "workoutSet.exerciseSession"})
+    List<PersonalRecord> findTop5ByUserIdOrderByAchievedAtDesc(UUID userId);
 }

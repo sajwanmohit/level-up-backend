@@ -69,5 +69,4 @@ public final class ApiDtos {
                                   Integer bestReps, BigDecimal bestEstimatedOneRepMax, BigDecimal latestEstimatedOneRepMax, long prCount) {}
     public record PerformancePoint(LocalDate date, BigDecimal estimatedOneRepMax, BigDecimal volume) {}
     public record ExerciseAnalytics(ExerciseResponse exercise, ExerciseSummary summary, List<PerformancePoint> history) {}
-    public record Dashboard(long totalWorkouts, long totalPrs, BigDecimal totalVolume, long exerciseCount) {}
 }

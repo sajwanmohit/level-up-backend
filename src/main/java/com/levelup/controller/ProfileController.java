@@ -9,7 +9,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/api/v1/profile")
+@RequestMapping({"/api/v1/profile", "/api/v1/users/me/profile"})
 public class ProfileController {
     private final ProfileService profiles;
     public ProfileController(ProfileService profiles) { this.profiles = profiles; }

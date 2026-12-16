@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
+import java.net.URI;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
@@ -14,6 +15,19 @@ import org.springframework.web.bind.annotation.*;
 public class NutritionController {
     private final NutritionService service;
     public NutritionController(NutritionService service){this.service=service;}
+    @GetMapping("/daily")
+    public EntryResponse daily(@RequestParam LocalDate date,@AuthenticationPrincipal Jwt jwt){
+        return service.daily(AuthenticatedUser.id(jwt),date);
+    }
+    @PostMapping("/daily")
+    public ResponseEntity<EntryResponse> createDaily(@Valid @RequestBody EntryRequest request,@AuthenticationPrincipal Jwt jwt){
+        EntryResponse response=service.create(AuthenticatedUser.id(jwt),request);
+        return ResponseEntity.created(URI.create("/api/v1/nutrition/daily?date="+response.date())).body(response);
+    }
+    @PutMapping("/daily/{date}")
+    public EntryResponse updateDaily(@PathVariable LocalDate date,@Valid @RequestBody EntryRequest request,@AuthenticationPrincipal Jwt jwt){
+        return service.update(AuthenticatedUser.id(jwt),date,request);
+    }
     @PutMapping
     public ResponseEntity<EntryResponse> upsert(@Valid @RequestBody EntryRequest request,@AuthenticationPrincipal Jwt jwt){return ResponseEntity.ok(service.upsert(AuthenticatedUser.id(jwt),request));}
     @PostMapping("/copy-previous")

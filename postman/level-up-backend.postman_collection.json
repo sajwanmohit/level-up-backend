@@ -42,6 +42,36 @@
       "type": "string"
     },
     {
+      "key": "programmeId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "nutritionDate",
+      "value": "2026-12-17",
+      "type": "string"
+    },
+    {
+      "key": "workoutDate",
+      "value": "2026-12-17",
+      "type": "string"
+    },
+    {
+      "key": "fromDate",
+      "value": "2026-11-18",
+      "type": "string"
+    },
+    {
+      "key": "toDate",
+      "value": "2026-12-17",
+      "type": "string"
+    },
+    {
+      "key": "bodyWeightId",
+      "value": "",
+      "type": "string"
+    },
+    {
       "key": "demoEmail",
       "value": "test@example.com",
       "type": "string"
@@ -136,6 +166,115 @@
       ]
     },
     {
+      "name": "User and Profile",
+      "item": [
+        {
+          "name": "Get Current User",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/users/me"
+          },
+          "response": []
+        },
+        {
+          "name": "Get Fitness Profile",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/users/me/profile"
+          },
+          "response": []
+        },
+        {
+          "name": "Update Fitness Profile",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"primaryGoal\": \"MUSCLE_BUILDING\",\n  \"experienceLevel\": \"INTERMEDIATE\",\n  \"ageYears\": 30,\n  \"heightCm\": 178,\n  \"yearsTraining\": 3.0,\n  \"monthsTraining\": 0,\n  \"trainingFrequency\": 5,\n  \"currentTrainingFrequency\": 5,\n  \"workoutDurationMinutes\": 60,\n  \"gymEnvironment\": \"COMMERCIAL_GYM\",\n  \"timezone\": \"Asia/Kolkata\",\n  \"squatFamiliarity\": \"INTERMEDIATE\",\n  \"benchPressFamiliarity\": \"INTERMEDIATE\",\n  \"deadliftFamiliarity\": \"INTERMEDIATE\",\n  \"overheadPressFamiliarity\": \"INTERMEDIATE\",\n  \"currentProgrammeStatus\": \"ACTIVE\",\n  \"injuryOrMovementNotes\": \"\",\n  \"preferredTrainingDays\": [\"MONDAY\", \"TUESDAY\", \"WEDNESDAY\", \"THURSDAY\", \"FRIDAY\"],\n  \"equipment\": [\"Barbell\", \"Dumbbell\", \"Cable\"],\n  \"secondaryGoals\": [],\n  \"musclePriorities\": [],\n  \"restrictions\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/users/me/profile"
+          },
+          "response": []
+        },
+        {
+          "name": "Generate Workout Programme",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  pm.collectionVariables.set(\"programmeId\", pm.response.json().id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"durationWeeks\": 8,\n  \"startDate\": \"{{nutritionDate}}\",\n  \"name\": \"Personalized Programme\",\n  \"changeRationale\": \"Generated from current profile\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/programmes/generate"
+          },
+          "response": []
+        },
+        {
+          "name": "Get Active Programme",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/programmes/active"
+          },
+          "response": []
+        },
+        {
+          "name": "Get Programme History",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/programmes/history"
+          },
+          "response": []
+        },
+        {
+          "name": "Activate Programme",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/programmes/{{programmeId}}/activate"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
       "name": "Demo Data",
       "description": "Use Login first. These requests inspect realistic seeded workouts and PR history.",
       "item": [
@@ -167,7 +306,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{baseUrl}}/api/v1/analytics/dashboard?userId={{userId}}"
+            "url": "{{baseUrl}}/api/v1/analytics/dashboard"
           },
           "response": []
         },
@@ -250,7 +389,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/workouts?userId={{userId}}&from=&to=",
+              "raw": "{{baseUrl}}/api/v1/workouts?userId={{userId}}&from={{fromDate}}&to={{toDate}}",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -266,12 +405,12 @@
                 },
                 {
                   "key": "from",
-                  "value": "",
+                  "value": "{{fromDate}}",
                   "description": "Optional inclusive start date (YYYY-MM-DD)"
                 },
                 {
                   "key": "to",
-                  "value": "",
+                  "value": "{{toDate}}",
                   "description": "Optional inclusive end date (YYYY-MM-DD)"
                 }
               ]
@@ -304,7 +443,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"userId\": \"{{userId}}\",\n  \"workoutDate\": \"2026-12-14\",\n  \"startedAt\": \"2026-12-14T18:00:00Z\",\n  \"completedAt\": \"2026-12-14T19:00:00Z\",\n  \"name\": \"Push Day\",\n  \"notes\": \"Bench and shoulder work\"\n}",
+              "raw": "{\n  \"userId\": \"{{userId}}\",\n  \"workoutDate\": \"{{workoutDate}}\",\n  \"name\": \"Push Day\",\n  \"notes\": \"Bench and shoulder work\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -312,6 +451,24 @@
               }
             },
             "url": "{{baseUrl}}/api/v1/workouts"
+          },
+          "response": []
+        },
+        {
+          "name": "Start Workout",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/workouts/{{workoutId}}/start"
+          },
+          "response": []
+        },
+        {
+          "name": "Complete Workout",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/workouts/{{workoutId}}/complete"
           },
           "response": []
         },
@@ -336,7 +493,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"userId\": \"{{userId}}\",\n  \"workoutDate\": \"2026-12-14\",\n  \"startedAt\": \"2026-12-14T18:00:00Z\",\n  \"completedAt\": \"2026-12-14T19:00:00Z\",\n  \"name\": \"Push Day Updated\",\n  \"notes\": \"Updated workout notes\"\n}",
+              "raw": "{\n  \"userId\": \"{{userId}}\",\n  \"workoutDate\": \"{{workoutDate}}\",\n  \"name\": \"Push Day Updated\",\n  \"notes\": \"Updated workout notes\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -505,6 +662,122 @@
       ]
     },
     {
+      "name": "Nutrition",
+      "description": "Nutrition is stored as one aggregate per user and calendar date; there are no meal-level records.",
+      "item": [
+        {
+          "name": "Get Daily Nutrition",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/nutrition/daily?date={{nutritionDate}}"
+          },
+          "response": []
+        },
+        {
+          "name": "Create Daily Nutrition",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"date\": \"{{nutritionDate}}\",\n  \"calories\": 2100,\n  \"protein\": 130,\n  \"carbohydrates\": 230,\n  \"fats\": 70,\n  \"fibre\": 32\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/nutrition/daily"
+          },
+          "response": []
+        },
+        {
+          "name": "Update Daily Nutrition",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"date\": \"{{nutritionDate}}\",\n  \"calories\": 2200,\n  \"protein\": 140,\n  \"carbohydrates\": 235,\n  \"fats\": 72,\n  \"fibre\": 35\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/nutrition/daily/{{nutritionDate}}"
+          },
+          "response": []
+        },
+        {
+          "name": "Copy Previous Day Nutrition",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/nutrition/copy-previous?date={{nutritionDate}}"
+          },
+          "response": []
+        },
+        {
+          "name": "Nutrition History",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/nutrition?from={{fromDate}}&to={{toDate}}"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Body Weight",
+      "item": [
+        {
+          "name": "Get Body Weight History",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/body-weight?from={{fromDate}}&to={{toDate}}"
+          },
+          "response": []
+        },
+        {
+          "name": "Add or Update Body Weight",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"date\": \"{{nutritionDate}}\",\n  \"weight\": 78.5,\n  \"unit\": \"KG\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/body-weight"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
       "name": "Analytics",
       "item": [
         {
@@ -530,7 +803,43 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{baseUrl}}/api/v1/analytics/dashboard?userId={{userId}}"
+            "url": "{{baseUrl}}/api/v1/analytics/dashboard"
+          },
+          "response": []
+        },
+        {
+          "name": "Workout Analytics (Daily)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/analytics/workouts?from={{fromDate}}&to={{toDate}}&interval=DAILY"
+          },
+          "response": []
+        },
+        {
+          "name": "Workout Analytics (Weekly)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/analytics/workouts?from={{fromDate}}&to={{toDate}}&interval=WEEKLY"
+          },
+          "response": []
+        },
+        {
+          "name": "Workout Analytics (Monthly)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/analytics/workouts?from={{fromDate}}&to={{toDate}}&interval=MONTHLY"
+          },
+          "response": []
+        },
+        {
+          "name": "Nutrition Analytics",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/analytics/nutrition?from={{fromDate}}&to={{toDate}}"
           },
           "response": []
         }

@@ -43,7 +43,8 @@ public class ProfileService {
 
         User user=users.findById(userId).orElseThrow(() -> new ResourceNotFoundException("User", userId));
         FitnessProfile profile=profiles.findByUserId(userId).orElseGet(() -> profiles.save(new FitnessProfile(user)));
-        profile.update(r.primaryGoal(),r.experienceLevel(),r.yearsTraining()==null?java.math.BigDecimal.ZERO:r.yearsTraining(),
+        profile.update(r.primaryGoal(),r.experienceLevel(),r.ageYears(),r.heightCm(),
+                r.yearsTraining()==null?java.math.BigDecimal.ZERO:r.yearsTraining(),
                 r.monthsTraining(),r.trainingFrequency(),r.currentTrainingFrequency(),r.workoutDurationMinutes(),
                 r.gymEnvironment(),r.timezone(),r.squatFamiliarity(),r.benchPressFamiliarity(),
                 r.deadliftFamiliarity(),r.overheadPressFamiliarity(),r.currentProgrammeStatus(),r.injuryOrMovementNotes());
@@ -80,6 +81,7 @@ public class ProfileService {
                 .map(r->new RestrictionResponse(r.getId(),r.getExercise()==null?null:r.getExercise().getId(),
                         r.getExercise()==null?null:r.getExercise().getName(),r.getRestrictionText())).toList();
         return new ProfileResponse(profile.getId(),profile.getUser().getId(),profile.getPrimaryGoal(),profile.getExperienceLevel(),
+                profile.getAgeYears(),profile.getHeightCm(),
                 profile.getYearsTraining(),profile.getMonthsTraining(),profile.getTrainingFrequency(),
                 profile.getCurrentTrainingFrequency(),profile.getWorkoutDurationMinutes(),profile.getGymEnvironment(),
                 profile.getTimezone(),profile.getSquatFamiliarity(),profile.getBenchPressFamiliarity(),

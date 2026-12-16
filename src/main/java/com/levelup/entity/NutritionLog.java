@@ -14,7 +14,7 @@ public class NutritionLog {
     @Column(nullable=false,precision=9,scale=2) private BigDecimal protein;
     @Column(nullable=false,precision=9,scale=2) private BigDecimal carbohydrates;
     @Column(nullable=false,precision=9,scale=2) private BigDecimal fats;
-    @Column(precision=9,scale=2) private BigDecimal fibre;
+    @Column(nullable=false,precision=9,scale=2) private BigDecimal fibre;
     @Column(name="created_at",nullable=false,updatable=false) private Instant createdAt;
     @Column(name="updated_at",nullable=false) private Instant updatedAt;
     protected NutritionLog(){}

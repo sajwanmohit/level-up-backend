@@ -17,6 +17,8 @@ public class FitnessProfile {
     private FitnessGoalType primaryGoal;
     @Enumerated(EnumType.STRING) @Column(name = "experience_level", nullable = false, length = 24)
     private ExperienceLevel experienceLevel;
+    @Column(name = "age_years") private Integer ageYears;
+    @Column(name = "height_cm", precision = 6, scale = 2) private BigDecimal heightCm;
     @Column(name = "years_training", nullable = false, precision = 4, scale = 1)
     private BigDecimal yearsTraining = BigDecimal.ZERO;
     @Column(name = "months_training", nullable = false) private int monthsTraining;
@@ -46,6 +48,8 @@ public class FitnessProfile {
     public User getUser() { return user; }
     public FitnessGoalType getPrimaryGoal() { return primaryGoal; }
     public ExperienceLevel getExperienceLevel() { return experienceLevel; }
+    public Integer getAgeYears() { return ageYears; }
+    public BigDecimal getHeightCm() { return heightCm; }
     public int getTrainingFrequency() { return trainingFrequency; }
     public int getWorkoutDurationMinutes() { return workoutDurationMinutes; }
     public GymEnvironment getGymEnvironment() { return gymEnvironment; }
@@ -60,12 +64,14 @@ public class FitnessProfile {
     public String getCurrentProgrammeStatus() { return currentProgrammeStatus; }
     public String getInjuryOrMovementNotes() { return injuryOrMovementNotes; }
 
-    public void update(FitnessGoalType primaryGoal, ExperienceLevel experienceLevel, BigDecimal yearsTraining,
+    public void update(FitnessGoalType primaryGoal, ExperienceLevel experienceLevel, Integer ageYears,
+                       BigDecimal heightCm, BigDecimal yearsTraining,
                        int monthsTraining, int trainingFrequency, Integer currentTrainingFrequency,
                        int workoutDurationMinutes, GymEnvironment gymEnvironment, String timezone,
                        String squatFamiliarity, String benchPressFamiliarity, String deadliftFamiliarity,
                        String overheadPressFamiliarity, String currentProgrammeStatus, String injuryOrMovementNotes) {
         this.primaryGoal = primaryGoal; this.experienceLevel = experienceLevel;
+        this.ageYears = ageYears; this.heightCm = heightCm;
         this.yearsTraining = yearsTraining; this.monthsTraining = monthsTraining;
         this.trainingFrequency = trainingFrequency; this.currentTrainingFrequency = currentTrainingFrequency;
         this.workoutDurationMinutes = workoutDurationMinutes; this.gymEnvironment = gymEnvironment;

@@ -1,6 +1,7 @@
 package com.levelup.service;
 import com.levelup.dto.NutritionDtos.*;
 import com.levelup.entity.*;
+import com.levelup.exception.ConflictException;
 import com.levelup.exception.ResourceNotFoundException;
 import com.levelup.repository.*;
 import java.time.LocalDate;
@@ -12,12 +13,40 @@ public class NutritionService {
     private final NutritionLogRepository logs;
     private final UserRepository users;
     public NutritionService(NutritionLogRepository logs,UserRepository users){this.logs=logs;this.users=users;}
-    public EntryResponse upsert(UUID userId,EntryRequest request){
+
+    @Transactional(readOnly=true)
+    public EntryResponse daily(UUID userId,LocalDate date){
+        return logs.findByUserIdAndLogDate(userId,date)
+                .map(this::response)
+                .orElseThrow(() -> new ResourceNotFoundException("Nutrition entry",date));
+    }
+
+    public EntryResponse create(UUID userId,EntryRequest request){
+        if(logs.existsByUserIdAndLogDate(userId,request.date()))
+            throw new ConflictException("Nutrition entry already exists for " + request.date());
         User user=users.findById(userId).orElseThrow(() -> new ResourceNotFoundException("User",userId));
+        return response(logs.save(new NutritionLog(user,request.date(),request.calories(),request.protein(),
+                request.carbohydrates(),request.fats(),request.fibre())));
+    }
+
+    public EntryResponse update(UUID userId,LocalDate date,EntryRequest request){
+        if(!date.equals(request.date()))
+            throw new IllegalArgumentException("The request date must match the nutrition entry date");
+        NutritionLog log=logs.findByUserIdAndLogDate(userId,date)
+                .orElseThrow(() -> new ResourceNotFoundException("Nutrition entry",date));
+        log.update(request.calories(),request.protein(),request.carbohydrates(),request.fats(),request.fibre());
+        return response(log);
+    }
+
+    public EntryResponse upsert(UUID userId,EntryRequest request){
         NutritionLog log=logs.findByUserIdAndLogDate(userId,request.date()).orElse(null);
-        if(log==null) log=logs.save(new NutritionLog(user,request.date(),request.calories(),request.protein(),
-                request.carbohydrates(),request.fats(),request.fibre()));
-        else log.update(request.calories(),request.protein(),request.carbohydrates(),request.fats(),request.fibre());
+        if(log==null) {
+            User user=users.findById(userId).orElseThrow(() -> new ResourceNotFoundException("User",userId));
+            log=logs.save(new NutritionLog(user,request.date(),request.calories(),request.protein(),
+                    request.carbohydrates(),request.fats(),request.fibre()));
+        } else {
+            log.update(request.calories(),request.protein(),request.carbohydrates(),request.fats(),request.fibre());
+        }
         return response(log);
     }
     public EntryResponse copyPreviousDay(UUID userId,LocalDate date){

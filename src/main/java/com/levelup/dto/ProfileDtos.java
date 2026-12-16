@@ -22,6 +22,8 @@ public final class ProfileDtos {
     public record ProfileRequest(
             @NotNull FitnessGoalType primaryGoal,
             @NotNull ExperienceLevel experienceLevel,
+            @Min(13) @Max(120) Integer ageYears,
+            @DecimalMin("50.0") @DecimalMax("300.0") @Digits(integer=3,fraction=2) BigDecimal heightCm,
             @DecimalMin("0.0") @Digits(integer=3,fraction=1) BigDecimal yearsTraining,
             @Min(0) int monthsTraining,
             @Min(2) @Max(6) int trainingFrequency,
@@ -43,6 +45,7 @@ public final class ProfileDtos {
 
     public record ProfileResponse(
             UUID id, UUID userId, FitnessGoalType primaryGoal, ExperienceLevel experienceLevel,
+            Integer ageYears, BigDecimal heightCm,
             BigDecimal yearsTraining, int monthsTraining, int trainingFrequency,
             Integer currentTrainingFrequency, int workoutDurationMinutes, GymEnvironment gymEnvironment,
             String timezone, String squatFamiliarity, String benchPressFamiliarity,
