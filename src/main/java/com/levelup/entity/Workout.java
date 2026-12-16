@@ -35,4 +35,14 @@ public class Workout {
         if (completed != null && started != null && completed.isBefore(started)) throw new IllegalArgumentException("completedAt must not be before startedAt");
         this.workoutDate = date; this.startedAt = started; this.completedAt = completed; this.name = name; this.notes = notes;
     }
+    public void start() {
+        if (completedAt != null) throw new IllegalArgumentException("Completed workouts cannot be restarted");
+        if (startedAt == null) startedAt = Instant.now();
+    }
+    public void complete() {
+        if (completedAt != null) throw new IllegalArgumentException("Workout is already completed");
+        Instant now = Instant.now();
+        if (startedAt == null) startedAt = now;
+        completedAt = now;
+    }
 }

@@ -34,6 +34,14 @@ public class WorkoutController {
     public WorkoutResponse update(@PathVariable UUID id, @Valid @RequestBody WorkoutRequest request, @AuthenticationPrincipal Jwt jwt) {
         return service.update(id, request, AuthenticatedUser.id(jwt));
     }
+    @PostMapping("/workouts/{id}/start")
+    public WorkoutResponse start(@PathVariable UUID id,@AuthenticationPrincipal Jwt jwt) {
+        return service.start(id,AuthenticatedUser.id(jwt));
+    }
+    @PostMapping("/workouts/{id}/complete")
+    public WorkoutResponse complete(@PathVariable UUID id,@AuthenticationPrincipal Jwt jwt) {
+        return service.complete(id,AuthenticatedUser.id(jwt));
+    }
     @DeleteMapping("/workouts/{id}")
     public ResponseEntity<Void> delete(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
         service.delete(id, AuthenticatedUser.id(jwt)); return ResponseEntity.noContent().build();

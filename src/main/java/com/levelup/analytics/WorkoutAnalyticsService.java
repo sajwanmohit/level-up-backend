@@ -81,17 +81,6 @@ public class WorkoutAnalyticsService {
                 bestOneRm, latestOneRm, records.countByUserIdAndExerciseId(userId, exerciseId));
         return new ExerciseAnalytics(ExerciseResponse.from(exercise), summary, points);
     }
-    public Dashboard dashboard(UUID userId) {
-        List<Workout> userWorkouts = workouts.findByUserIdOrderByWorkoutDateDesc(userId);
-        BigDecimal totalVolume = BigDecimal.ZERO;
-        Set<UUID> exerciseIds = new HashSet<>();
-        for (Workout workout : userWorkouts) for (ExerciseSession session : sessions.findByWorkoutIdOrderByExerciseOrder(workout.getId())) {
-            exerciseIds.add(session.getExercise().getId());
-            for (WorkoutSet set : sets.findByExerciseSessionIdOrderBySetNumber(session.getId())) if (!set.isWarmup())
-                totalVolume = totalVolume.add(set.getWeight().multiply(BigDecimal.valueOf(set.getReps())));
-        }
-        return new Dashboard(userWorkouts.size(), records.findByUserIdOrderByAchievedAtDesc(userId).size(), totalVolume, exerciseIds.size());
-    }
     private BigDecimal average(List<BigDecimal> values) {
         return values.isEmpty() ? null : values.stream().reduce(BigDecimal.ZERO, BigDecimal::add).divide(BigDecimal.valueOf(values.size()), 2, RoundingMode.HALF_UP);
     }

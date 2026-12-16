@@ -26,7 +26,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:auth-api;DB_CLOSE_DELAY=-1",
+        "spring.datasource.url=jdbc:h2:mem:auth-api;DB_CLOSE_DELAY=-1;NON_KEYWORDS=VALUE",
         "spring.datasource.driver-class-name=org.h2.Driver",
         "spring.datasource.username=sa",
         "spring.flyway.enabled=false",
@@ -183,6 +183,45 @@ class AuthControllerTest {
                         .param("workoutId", workoutId.toString())
                         .header("Authorization", "Bearer " + other.token()))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void dashboardAndUserProfileRoutesUseTheAuthenticatedUser() throws Exception {
+        Account account = createAccount("Dashboard", "dashboard-" + UUID.randomUUID() + "@example.com", "securePass123");
+
+        mockMvc.perform(get("/api/v1/users/me").header("Authorization", "Bearer " + account.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(account.id().toString()));
+
+        mockMvc.perform(get("/api/v1/analytics/dashboard")
+                        .header("Authorization", "Bearer " + account.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalWorkouts").value(0))
+                .andExpect(jsonPath("$.totalPrs").value(0))
+                .andExpect(jsonPath("$.recentVolumeTrend", hasSize(30)));
+    }
+
+    @Test
+    void dailyNutritionEndpointsCreateReadAndRejectDuplicateDates() throws Exception {
+        Account account = createAccount("Nutrition", "nutrition-" + UUID.randomUUID() + "@example.com", "securePass123");
+        String path = "/api/v1/nutrition/daily";
+        String payload = """
+                {"date":"2026-12-16","calories":2100,"protein":130,"carbohydrates":230,"fats":70,"fibre":32}
+                """;
+
+        mockMvc.perform(post(path).header("Authorization", "Bearer " + account.token())
+                        .contentType(MediaType.APPLICATION_JSON).content(payload))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.fibre").value(32));
+
+        mockMvc.perform(get(path).param("date", "2026-12-16")
+                        .header("Authorization", "Bearer " + account.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.calories").value(2100));
+
+        mockMvc.perform(post(path).header("Authorization", "Bearer " + account.token())
+                        .contentType(MediaType.APPLICATION_JSON).content(payload))
+                .andExpect(status().isConflict());
     }
 
     private Account createAccount(String name, String email, String password) throws Exception {

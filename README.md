@@ -1,6 +1,6 @@
 # Level Up Backend
 
-Level Up is a REST backend for daily strength-workout tracking and training analytics. V1 includes reusable exercises, workouts and sets, exercise-level personal records, daily analysis, progression history and basic dashboard metrics. Nutrition is intentionally out of scope. The workout/PR code is isolated from future domains so Nutrition can be added independently.
+Level Up is a REST backend for daily strength-workout tracking, nutrition logging and fitness analytics. It includes reusable exercises, workouts and sets, exercise-level personal records, personalized training programmes, daily nutrition aggregates, progression history and dashboard metrics.
 
 ## Architecture and stack
 
@@ -27,21 +27,57 @@ Alternatively start only the local database with `docker compose up -d postgres`
 | Variable | Local example / purpose |
 |---|---|
 | `SPRING_PROFILES_ACTIVE` | `local` or `prod` |
-| `DB_HOST` | `localhost` for host-run application; Compose overrides to `postgres` |
+| `DATABASE_URL` | Optional full JDBC URL; otherwise `DB_HOST`, `DB_PORT`, and `DB_NAME` are composed for PostgreSQL. |
+| `DATABASE_USERNAME` / `DATABASE_PASSWORD` | Preferred database credentials; `DB_USERNAME` / `DB_PASSWORD` remain supported. |
+| `DB_HOST` | `localhost` for host-run application; Compose overrides to `postgres` when `DATABASE_URL` is unset. |
 | `DB_PORT` | `5432` |
 | `DB_NAME` | `levelup` |
-| `DB_USERNAME` | local database user |
-| `DB_PASSWORD` | local-only password; set securely in Render for production |
-| `JWT_SIGNING_KEY` | Required Base64-encoded random key of at least 32 bytes; generate with `openssl rand -base64 32`. Keep it in local `.env` or deployed server secrets; rotating it invalidates issued tokens. |
+| `JWT_SECRET` | Preferred Base64-encoded random key of at least 32 bytes; `JWT_SIGNING_KEY` remains supported. Generate with `openssl rand -base64 32`. Rotating it invalidates issued tokens. |
 | `AUTH_TOKEN_EXPIRATION_SECONDS` | Access-token lifetime; defaults to `900` seconds (15 minutes). |
 | `SERVER_PORT` | `8080` |
-| `FRONTEND_URL` | Local `http://localhost:5173`; production defaults to `https://level-up-frontend-rho.vercel.app` and can be overridden with the deployed frontend origin |
+| `CORS_ALLOWED_ORIGINS` | Optional comma-separated allowed origins; `FRONTEND_URL` remains the single-origin fallback. |
+| `FRONTEND_URL` | Local `http://localhost:5173`; production defaults to `https://level-up-frontend-rho.vercel.app`. |
 
 Flyway migrations under `src/main/resources/db/migration` are the schema source of truth. Hibernate runs with `ddl-auto=validate`; it does not create or update production tables. A named Docker volume retains local PostgreSQL data.
 
 Existing users created before password authentication retain their fitness data, but their new `password_hash` is empty and they cannot log in until provisioned through a separately verified account-recovery process. Do not assign a password to a legacy account based only on an unverified email address.
 
 ## REST API
+
+The existing authentication, workout, exercise, PR and analytics endpoints remain under `/api/v1`.
+Additional implementation endpoints include:
+
+- `GET /api/v1/users/me`
+- `GET/PUT /api/v1/profile` (also available at `/api/v1/users/me/profile`)
+- `POST /api/v1/programmes/generate`
+- `POST /api/v1/programmes/{id}/activate`
+- `GET /api/v1/programmes/active`
+- `GET /api/v1/programmes/history`
+- `GET /api/v1/schedules`
+- `POST /api/v1/schedules/{id}/start`
+- `POST /api/v1/schedules/{id}/reschedule`
+- `POST /api/v1/schedules/{id}/complete`
+- `POST /api/v1/schedules/{id}/miss`
+- `GET /api/v1/schedules/adherence`
+- `PUT/GET/DELETE /api/v1/body-weight`
+- `PUT/GET/DELETE /api/v1/nutrition`
+- `GET /api/v1/nutrition/daily?date=YYYY-MM-DD`
+- `POST /api/v1/nutrition/daily` and `PUT /api/v1/nutrition/daily/{date}`
+- `POST /api/v1/nutrition/copy-previous`
+- `GET /api/v1/analytics/workouts?from=YYYY-MM-DD&to=YYYY-MM-DD&interval=DAILY|WEEKLY|MONTHLY`
+- `GET /api/v1/analytics/nutrition?from=YYYY-MM-DD&to=YYYY-MM-DD`
+- `GET /api/v1/analytics/reports/weekly`
+- `GET /api/v1/analytics/reports/monthly`
+- `GET /api/v1/analytics/exercises/{exerciseId}/classification`
+- `POST /api/v1/programmes/{id}/complete`
+- `POST /api/v1/programmes/adaptive/analyze`
+- `GET /api/v1/programmes/modifications`
+- `GET /api/v1/programmes/modifications/pending`
+- `POST /api/v1/programmes/modifications/{id}/approve`
+- `POST /api/v1/programmes/modifications/{id}/reject`
+- `GET /api/v1/programmes/coaching/explanation`
+- `PUT /api/v1/exercises/{id}`
+- `GET /api/v1/exercises/filter`
 
 All training endpoints are under `/api/v1`. UUIDs are used for identifiers. JSON date fields use ISO-8601 (`YYYY-MM-DD` for workout dates and UTC instants for timestamps). Validation failures use the common API error response.
 
@@ -78,7 +114,12 @@ The backend logs each HTTP request with its method, path (without query paramete
 | `GET /prs/exercises/{exerciseId}?userId={uuid}` | List PR history for an exercise and user. Types: `MAX_WEIGHT`, `MAX_REPS`, `ESTIMATED_ONE_REP_MAX`, `VOLUME`. |
 | `GET /analytics/daily?workoutId={uuid}` | Analyze a completed workout: exercise counts/breakdowns, working/warmup sets, reps, volume, average RPE/RIR, PRs and best set e1RMs. |
 | `GET /analytics/exercises/{exerciseId}?userId={uuid}` | Exercise progression summary and chart history grouped by session date. Includes sessions, working sets, volume, best weight/reps/e1RM, latest e1RM and PR count. |
-| `GET /analytics/dashboard?userId={uuid}` | User's total workouts, PR rows, working-set volume and distinct performed exercises. |
+| `GET /analytics/dashboard[?userId={uuid}]` | Workout/completion totals, weekly frequency, total working-set volume, distinct exercises, latest body weight, today's nutrition, recent PRs and a 30-day volume trend. The optional `userId` must match the authenticated user. |
+| `GET /analytics/workouts[?from=YYYY-MM-DD&to=YYYY-MM-DD&interval=DAILY]` | Chart-ready completed-workout frequency, working sets, repetitions and volume. The default range is the last 30 days; weekly buckets start Monday. |
+| `GET /analytics/nutrition[?from=YYYY-MM-DD&to=YYYY-MM-DD]` | Daily chart-ready calorie and macro/fibre values plus averages over recorded days. Missing dates have `null` values rather than being treated as zero intake. |
+| `GET /nutrition/daily?date=YYYY-MM-DD` | Get a single daily nutrition aggregate. |
+| `POST /nutrition/daily` | Create one nutrition aggregate for the request date; duplicate dates return `409 Conflict`. |
+| `PUT /nutrition/daily/{date}` | Update an existing date's aggregate; path and request dates must match. |
 
 Example workout set request:
 
@@ -104,7 +145,7 @@ mvn verify
 docker build -t level-up-backend .
 ```
 
-Tests cover the e1RM formula and edge cases, warmup exclusion and independent PR detection (a reps record at an unchanged weight need not produce a weight PR).
+Tests cover e1RM and PR calculations, warmup exclusion, date-bucket workout analytics, nutrition averages and missing-day gaps, daily nutrition create/update/copy behavior, authenticated user access, and dashboard aggregation.
 
 ## GitHub setup
 
@@ -119,4 +160,4 @@ git push -u origin main
 
 ## Render deployment
 
-Deploy the Dockerfile as a Render Web Service and provision a separate Render PostgreSQL database. Set `SPRING_PROFILES_ACTIVE=prod`, `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`, and a securely generated `JWT_SIGNING_KEY` in Render's environment secrets. Optionally set `AUTH_TOKEN_EXPIRATION_SECONDS`. `FRONTEND_URL` defaults to `https://level-up-frontend-rho.vercel.app`; set it explicitly if you use a different production origin. Set credentials in Render's secret environment variables only, use the database's private/internal host where available, and do not add PostgreSQL to the application container. The server listens on Render's `PORT` when provided (otherwise `SERVER_PORT`, defaulting to `8080`). Flyway applies pending migrations when the application starts. Configure a health-check path appropriate to your deployment (for example `/v3/api-docs`).
+Deploy the Dockerfile as a Render Web Service and provision a separate Render PostgreSQL database. Set `SPRING_PROFILES_ACTIVE=prod`, either a JDBC `DATABASE_URL` or `DB_HOST`/`DB_PORT`/`DB_NAME`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`, and a securely generated `JWT_SECRET` in Render's environment secrets. Existing `DB_USERNAME`, `DB_PASSWORD`, and `JWT_SIGNING_KEY` names remain supported. Optionally set `AUTH_TOKEN_EXPIRATION_SECONDS` and `CORS_ALLOWED_ORIGINS` (comma-separated). The default CORS origin is `https://level-up-frontend-rho.vercel.app`. Use the database's private/internal host where available, and do not add PostgreSQL to the application container. The server listens on Render's `PORT` when provided (otherwise `SERVER_PORT`, defaulting to `8080`). Flyway applies pending migrations when the application starts. Configure a health-check path appropriate to your deployment (for example `/v3/api-docs`).

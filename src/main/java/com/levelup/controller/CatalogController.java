@@ -5,6 +5,7 @@ import com.levelup.service.CatalogService;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.List;
+import com.levelup.dto.ExerciseCatalogDtos.*;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -19,5 +20,15 @@ public class CatalogController {
     public ResponseEntity<ExerciseResponse> createExercise(@Valid @RequestBody ExerciseRequest request) {
         ExerciseResponse response = catalog.createExercise(request);
         return ResponseEntity.created(URI.create("/api/v1/exercises/" + response.id())).body(response);
+    }
+    @PutMapping("/exercises/{id}")
+    public ExerciseDetailResponse updateExercise(@PathVariable java.util.UUID id, @Valid @RequestBody ExerciseUpdateRequest request) {
+        return catalog.updateExercise(id, request);
+    }
+    @GetMapping("/exercises/filter")
+    public List<ExerciseDetailResponse> filterExercises(@RequestParam(required=false) String equipment,
+                                                         @RequestParam(required=false) String muscleGroup,
+                                                         @RequestParam(required=false) String avoid) {
+        return catalog.filter(equipment,muscleGroup,avoid);
     }
 }

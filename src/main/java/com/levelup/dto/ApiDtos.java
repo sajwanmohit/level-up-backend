@@ -13,9 +13,32 @@ public final class ApiDtos {
     }
     public record ExerciseRequest(@NotBlank @Size(max = 120) String name, @Size(max = 1000) String description,
                                   @Size(max = 80) String muscleGroup, @Size(max = 80) String equipment,
-                                  @Size(max = 40) String movementType, boolean compound) {}
-    public record ExerciseResponse(UUID id, String name, String description, String muscleGroup, String equipment, String movementType, boolean compound) {
-        public static ExerciseResponse from(Exercise e) { return new ExerciseResponse(e.getId(), e.getName(), e.getDescription(), e.getMuscleGroup(), e.getEquipment(), e.getMovementType(), e.isCompound()); }
+                                  @Size(max = 40) String movementType, boolean compound,
+                                  @Size(max = 500) String secondaryMuscleGroups,
+                                  @Size(max = 40) String movementPattern,
+                                  @Size(max = 24) String difficulty,
+                                  @Size(max = 4000) String executionInstructions,
+                                  @Size(max = 80) String mediaProvider,
+                                  @Size(max = 500) String mediaReference) {
+        public ExerciseRequest(String name, String description, String muscleGroup, String equipment,
+                               String movementType, boolean compound) {
+            this(name, description, muscleGroup, equipment, movementType, compound, null, null, null, null, null, null);
+        }
+    }
+    public record ExerciseResponse(UUID id, String name, String description, String muscleGroup, String equipment,
+                                   String movementType, boolean compound, String secondaryMuscleGroups,
+                                   String movementPattern, String difficulty, String executionInstructions,
+                                   String mediaProvider, String mediaReference) {
+        public ExerciseResponse(UUID id, String name, String description, String muscleGroup, String equipment,
+                                String movementType, boolean compound) {
+            this(id, name, description, muscleGroup, equipment, movementType, compound, null, null, null, null, null, null);
+        }
+        public static ExerciseResponse from(Exercise e) {
+            return new ExerciseResponse(e.getId(), e.getName(), e.getDescription(), e.getMuscleGroup(),
+                    e.getEquipment(), e.getMovementType(), e.isCompound(), e.getSecondaryMuscleGroups(),
+                    e.getMovementPattern(), e.getDifficulty(), e.getExecutionInstructions(),
+                    e.getMediaProvider(), e.getMediaReference());
+        }
     }
     public record WorkoutRequest(@NotNull UUID userId, @NotNull LocalDate workoutDate, Instant startedAt, Instant completedAt,
                                  @Size(max = 120) String name, @Size(max = 2000) String notes) {}
@@ -46,5 +69,4 @@ public final class ApiDtos {
                                   Integer bestReps, BigDecimal bestEstimatedOneRepMax, BigDecimal latestEstimatedOneRepMax, long prCount) {}
     public record PerformancePoint(LocalDate date, BigDecimal estimatedOneRepMax, BigDecimal volume) {}
     public record ExerciseAnalytics(ExerciseResponse exercise, ExerciseSummary summary, List<PerformancePoint> history) {}
-    public record Dashboard(long totalWorkouts, long totalPrs, BigDecimal totalVolume, long exerciseCount) {}
 }
