@@ -23,14 +23,16 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class AuthService {
     private final UserRepository users;
+    private final ProfileService profiles;
     private final PasswordEncoder passwordEncoder;
     private final JwtEncoder jwtEncoder;
     private final long tokenExpirationSeconds;
     private final String dummyPasswordHash;
 
-    public AuthService(UserRepository users, PasswordEncoder passwordEncoder, JwtEncoder jwtEncoder,
+    public AuthService(UserRepository users, ProfileService profiles, PasswordEncoder passwordEncoder, JwtEncoder jwtEncoder,
                        @Value("${app.auth.token-expiration-seconds:900}") long tokenExpirationSeconds) {
         this.users = users;
+        this.profiles = profiles;
         this.passwordEncoder = passwordEncoder;
         this.jwtEncoder = jwtEncoder;
         this.dummyPasswordHash = passwordEncoder.encode("constant-time-login-check");
@@ -43,7 +45,8 @@ public class AuthService {
         validatePasswordLength(request.password());
         if (users.existsByEmail(email)) throw new IllegalArgumentException("Email is already registered");
         String passwordHash = passwordEncoder.encode(request.password());
-        users.save(new User(request.name().trim(), email, passwordHash));
+        User user=users.save(new User(request.name().trim(), email, passwordHash));
+        profiles.initializeForSignup(user);
     }
 
     public LoginResponse login(LoginRequest request) {

@@ -14,20 +14,20 @@ public class FitnessProfile {
     @JoinColumn(name = "user_id", nullable = false, unique = true)
     private User user;
     @Enumerated(EnumType.STRING) @Column(name = "primary_goal", nullable = false, length = 32)
-    private FitnessGoalType primaryGoal;
+    private FitnessGoalType primaryGoal = FitnessGoalType.GENERAL_FITNESS;
     @Enumerated(EnumType.STRING) @Column(name = "experience_level", nullable = false, length = 24)
-    private ExperienceLevel experienceLevel;
+    private ExperienceLevel experienceLevel = ExperienceLevel.BEGINNER;
     @Column(name = "age_years") private Integer ageYears;
     @Column(name = "height_cm", precision = 6, scale = 2) private BigDecimal heightCm;
     @Column(name = "years_training", nullable = false, precision = 4, scale = 1)
     private BigDecimal yearsTraining = BigDecimal.ZERO;
     @Column(name = "months_training", nullable = false) private int monthsTraining;
-    @Column(name = "training_frequency", nullable = false) private int trainingFrequency;
+    @Column(name = "training_frequency", nullable = false) private int trainingFrequency = 3;
     @Column(name = "current_training_frequency") private Integer currentTrainingFrequency;
-    @Column(name = "workout_duration_minutes", nullable = false) private int workoutDurationMinutes;
+    @Column(name = "workout_duration_minutes", nullable = false) private int workoutDurationMinutes = 60;
     @Enumerated(EnumType.STRING) @Column(name = "gym_environment", nullable = false, length = 24)
-    private GymEnvironment gymEnvironment;
-    @Column(nullable = false, length = 64) private String timezone;
+    private GymEnvironment gymEnvironment = GymEnvironment.COMMERCIAL_GYM;
+    @Column(nullable = false, length = 64) private String timezone = "Asia/Kolkata";
     @Column(name = "squat_familiarity", length = 24) private String squatFamiliarity;
     @Column(name = "bench_press_familiarity", length = 24) private String benchPressFamiliarity;
     @Column(name = "deadlift_familiarity", length = 24) private String deadliftFamiliarity;
@@ -39,7 +39,9 @@ public class FitnessProfile {
 
     protected FitnessProfile() {}
 
-    public FitnessProfile(User user) { this.user = user; }
+    public FitnessProfile(User user) {
+        this.user = user;
+    }
 
     @PrePersist void createTimestamps() { createdAt = updatedAt = Instant.now(); }
     @PreUpdate void updateTimestamp() { updatedAt = Instant.now(); }
