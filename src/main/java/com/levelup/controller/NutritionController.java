@@ -16,8 +16,19 @@ public class NutritionController {
     private final NutritionService service;
     public NutritionController(NutritionService service){this.service=service;}
     @GetMapping("/daily")
-    public EntryResponse daily(@RequestParam LocalDate date,@AuthenticationPrincipal Jwt jwt){
+    public DailyResponse daily(@RequestParam LocalDate date,@AuthenticationPrincipal Jwt jwt){
         return service.daily(AuthenticatedUser.id(jwt),date);
+    }
+    @PostMapping("/daily/{date}/meals")
+    public ResponseEntity<MealResponse> addMeal(@PathVariable LocalDate date,@Valid @RequestBody MealRequest request,
+                                                 @AuthenticationPrincipal Jwt jwt){
+        MealResponse response=service.addMeal(AuthenticatedUser.id(jwt),date,request);
+        return ResponseEntity.created(URI.create("/api/v1/nutrition/meals/"+response.id())).body(response);
+    }
+    @DeleteMapping("/meals/{id}")
+    public ResponseEntity<Void> deleteMeal(@PathVariable UUID id,@AuthenticationPrincipal Jwt jwt){
+        service.deleteMeal(AuthenticatedUser.id(jwt),id);
+        return ResponseEntity.noContent().build();
     }
     @PostMapping("/daily")
     public ResponseEntity<EntryResponse> createDaily(@Valid @RequestBody EntryRequest request,@AuthenticationPrincipal Jwt jwt){

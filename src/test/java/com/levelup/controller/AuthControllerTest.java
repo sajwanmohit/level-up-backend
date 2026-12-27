@@ -217,11 +217,54 @@ class AuthControllerTest {
         mockMvc.perform(get(path).param("date", "2026-12-16")
                         .header("Authorization", "Bearer " + account.token()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.calories").value(2100));
+                .andExpect(jsonPath("$.consumed.calories").value(2100))
+                .andExpect(jsonPath("$.goals.calories").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.meals", hasSize(0)));
 
         mockMvc.perform(post(path).header("Authorization", "Bearer " + account.token())
                         .contentType(MediaType.APPLICATION_JSON).content(payload))
                 .andExpect(status().isConflict());
+    }
+
+    @Test
+    void nutritionDayWithNoEntriesReturnsZeroTotalsAndMealsCanBeLogged() throws Exception {
+        Account account=createAccount("Meals","meals-"+UUID.randomUUID()+"@example.com","securePass123");
+        String date="2026-12-17";
+        String token=account.token();
+
+        mockMvc.perform(get("/api/v1/nutrition/daily").param("date",date)
+                        .header("Authorization","Bearer "+token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.date").value(date))
+                .andExpect(jsonPath("$.consumed.calories").value(0))
+                .andExpect(jsonPath("$.consumed.fat").value(0))
+                .andExpect(jsonPath("$.goals.calories").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.meals",hasSize(0)));
+
+        MvcResult created=mockMvc.perform(post("/api/v1/nutrition/daily/"+date+"/meals")
+                        .header("Authorization","Bearer "+token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Breakfast","foods":[{"name":"Oats","servingSize":"50 g",
+                                "calories":190,"protein":7,"carbohydrates":33,"fat":3.5,"fibre":5}]}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.foods[0].name").value("Oats"))
+                .andReturn();
+
+        mockMvc.perform(get("/api/v1/nutrition/daily").param("date",date)
+                        .header("Authorization","Bearer "+token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.consumed.calories").value(190))
+                .andExpect(jsonPath("$.consumed.fat").value(3.5))
+                .andExpect(jsonPath("$.meals",hasSize(1)))
+                .andExpect(jsonPath("$.meals[0].foods[0].calories").value(190));
+
+        JsonNode meal=objectMapper.readTree(created.getResponse().getContentAsString());
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .delete("/api/v1/nutrition/meals/"+meal.get("id").asText())
+                        .header("Authorization","Bearer "+token))
+                .andExpect(status().isNoContent());
     }
 
     private Account createAccount(String name, String email, String password) throws Exception {
