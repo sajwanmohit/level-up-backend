@@ -4,6 +4,7 @@ import com.levelup.entity.*;
 import com.levelup.exception.ConflictException;
 import com.levelup.exception.ResourceNotFoundException;
 import com.levelup.repository.*;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.*;
 import org.springframework.stereotype.Service;
@@ -11,14 +12,44 @@ import org.springframework.transaction.annotation.Transactional;
 @Service @Transactional
 public class NutritionService {
     private final NutritionLogRepository logs;
+    private final NutritionMealRepository meals;
     private final UserRepository users;
-    public NutritionService(NutritionLogRepository logs,UserRepository users){this.logs=logs;this.users=users;}
+    public NutritionService(NutritionLogRepository logs,NutritionMealRepository meals,UserRepository users){
+        this.logs=logs;this.meals=meals;this.users=users;
+    }
 
     @Transactional(readOnly=true)
-    public EntryResponse daily(UUID userId,LocalDate date){
-        return logs.findByUserIdAndLogDate(userId,date)
-                .map(this::response)
-                .orElseThrow(() -> new ResourceNotFoundException("Nutrition entry",date));
+    public DailyResponse daily(UUID userId,LocalDate date){
+        List<NutritionMeal> dayMeals=meals.findByUserIdAndMealDateOrderByCreatedAtAsc(userId,date);
+        NutritionTotals consumed;
+        if(dayMeals.isEmpty()) {
+            NutritionLog dailyLog=logs.findByUserIdAndLogDate(userId,date).orElse(null);
+            consumed=dailyLog==null?zeroTotals():new NutritionTotals(dailyLog.getCalories(),dailyLog.getProtein(),
+                    dailyLog.getCarbohydrates(),dailyLog.getFats(),dailyLog.getFibre());
+        } else {
+            consumed=totalFoods(dayMeals);
+        }
+        return new DailyResponse(date,consumed,new NutritionTotals(null,null,null,null,null),
+                dayMeals.stream().map(this::mealResponse).toList());
+    }
+
+    public MealResponse addMeal(UUID userId,LocalDate date,MealRequest request){
+        User user=users.findById(userId).orElseThrow(() -> new ResourceNotFoundException("User",userId));
+        NutritionMeal meal=new NutritionMeal(user,date,request.name());
+        for(int i=0;i<request.foods().size();i++) {
+            FoodRequest food=request.foods().get(i);
+            meal.addFood(new NutritionFoodEntry(meal,i,food.name(),food.servingSize(),food.calories(),
+                    food.protein(),food.carbohydrates(),food.fat(),food.fibre()));
+        }
+        return mealResponse(meals.save(meal));
+    }
+
+    public void deleteMeal(UUID userId,UUID mealId){
+        NutritionMeal meal=meals.findById(mealId)
+                .orElseThrow(() -> new ResourceNotFoundException("Nutrition meal",mealId));
+        if(!meal.getUser().getId().equals(userId))
+            throw new org.springframework.security.access.AccessDeniedException("User does not own this meal");
+        meals.delete(meal);
     }
 
     public EntryResponse create(UUID userId,EntryRequest request){
@@ -71,4 +102,26 @@ public class NutritionService {
     }
     private EntryResponse response(NutritionLog l){return new EntryResponse(l.getId(),l.getLogDate(),l.getCalories(),
             l.getProtein(),l.getCarbohydrates(),l.getFats(),l.getFibre());}
+    private NutritionTotals zeroTotals(){
+        BigDecimal zero=BigDecimal.ZERO;
+        return new NutritionTotals(zero,zero,zero,zero,zero);
+    }
+    private NutritionTotals totalFoods(List<NutritionMeal> dayMeals){
+        BigDecimal calories=BigDecimal.ZERO,protein=BigDecimal.ZERO,carbohydrates=BigDecimal.ZERO;
+        BigDecimal fat=BigDecimal.ZERO,fibre=BigDecimal.ZERO;
+        for(NutritionMeal meal:dayMeals) for(NutritionFoodEntry food:meal.getFoods()) {
+            calories=calories.add(food.getCalories());
+            protein=protein.add(food.getProtein());
+            carbohydrates=carbohydrates.add(food.getCarbohydrates());
+            fat=fat.add(food.getFat());
+            fibre=fibre.add(food.getFibre());
+        }
+        return new NutritionTotals(calories,protein,carbohydrates,fat,fibre);
+    }
+    private MealResponse mealResponse(NutritionMeal meal){
+        List<FoodResponse> foods=meal.getFoods().stream().map(food->new FoodResponse(food.getId(),food.getName(),
+                food.getServingSize(),food.getCalories(),food.getProtein(),food.getCarbohydrates(),
+                food.getFat(),food.getFibre())).toList();
+        return new MealResponse(meal.getId(),meal.getName(),foods);
+    }
 }

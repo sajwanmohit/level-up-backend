@@ -5,10 +5,12 @@ import static org.mockito.Mockito.*;
 
 import com.levelup.dto.NutritionDtos.EntryRequest;
 import com.levelup.entity.NutritionLog;
+import com.levelup.entity.NutritionMeal;
 import com.levelup.entity.User;
 import com.levelup.exception.ConflictException;
 import com.levelup.exception.ResourceNotFoundException;
 import com.levelup.repository.NutritionLogRepository;
+import com.levelup.repository.NutritionMealRepository;
 import com.levelup.repository.UserRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -18,8 +20,9 @@ import org.junit.jupiter.api.Test;
 
 class NutritionServiceTest {
     private final NutritionLogRepository logs = mock(NutritionLogRepository.class);
+    private final NutritionMealRepository meals = mock(NutritionMealRepository.class);
     private final UserRepository users = mock(UserRepository.class);
-    private final NutritionService service = new NutritionService(logs, users);
+    private final NutritionService service = new NutritionService(logs, meals, users);
     private final UUID userId = UUID.randomUUID();
     private final LocalDate date = LocalDate.of(2026, 12, 16);
 
@@ -67,10 +70,35 @@ class NutritionServiceTest {
     }
 
     @Test
-    void missingDailyNutritionReturnsNotFound() {
+    void missingDailyNutritionReturnsZeroTotalsAndNoMeals() {
+        when(meals.findByUserIdAndMealDateOrderByCreatedAtAsc(userId,date)).thenReturn(java.util.List.of());
         when(logs.findByUserIdAndLogDate(userId, date)).thenReturn(Optional.empty());
 
-        assertThrows(ResourceNotFoundException.class, () -> service.daily(userId, date));
+        var result=service.daily(userId, date);
+        assertEquals(date,result.date());
+        assertEquals(BigDecimal.ZERO,result.consumed().calories());
+        assertEquals(BigDecimal.ZERO,result.consumed().protein());
+        assertEquals(BigDecimal.ZERO,result.consumed().carbohydrates());
+        assertEquals(BigDecimal.ZERO,result.consumed().fat());
+        assertTrue(result.meals().isEmpty());
+        assertNull(result.goals().calories());
+    }
+
+    @Test
+    void dailyTotalsAreCalculatedFromFoodsWhenMealsExist() {
+        User user = new User("Athlete", "athlete@example.com");
+        NutritionMeal meal = new NutritionMeal(user,date,"Breakfast");
+        meal.addFood(new com.levelup.entity.NutritionFoodEntry(meal,0,"Oats","50 g",
+                new BigDecimal("190"),new BigDecimal("7"),new BigDecimal("33"),
+                new BigDecimal("3.5"),new BigDecimal("5")));
+        when(meals.findByUserIdAndMealDateOrderByCreatedAtAsc(userId,date)).thenReturn(java.util.List.of(meal));
+
+        var result=service.daily(userId,date);
+
+        assertEquals(new BigDecimal("190"),result.consumed().calories());
+        assertEquals(new BigDecimal("3.5"),result.consumed().fat());
+        assertEquals(1,result.meals().size());
+        assertEquals("Oats",result.meals().get(0).foods().get(0).name());
     }
 
     private EntryRequest request(LocalDate requestedDate) {

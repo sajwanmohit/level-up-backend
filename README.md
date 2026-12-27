@@ -63,6 +63,7 @@ Additional implementation endpoints include:
 - `PUT/GET/DELETE /api/v1/nutrition`
 - `GET /api/v1/nutrition/daily?date=YYYY-MM-DD`
 - `POST /api/v1/nutrition/daily` and `PUT /api/v1/nutrition/daily/{date}`
+- `POST /api/v1/nutrition/daily/{date}/meals` and `DELETE /api/v1/nutrition/meals/{id}`
 - `POST /api/v1/nutrition/copy-previous`
 - `GET /api/v1/analytics/workouts?from=YYYY-MM-DD&to=YYYY-MM-DD&interval=DAILY|WEEKLY|MONTHLY`
 - `GET /api/v1/analytics/nutrition?from=YYYY-MM-DD&to=YYYY-MM-DD`
@@ -80,6 +81,104 @@ Additional implementation endpoints include:
 - `GET /api/v1/exercises/filter`
 
 All training endpoints are under `/api/v1`. UUIDs are used for identifiers. JSON date fields use ISO-8601 (`YYYY-MM-DD` for workout dates and UTC instants for timestamps). Validation failures use the common API error response.
+
+### Daily nutrition
+
+`GET /api/v1/nutrition/daily?date=YYYY-MM-DD` returns a daily record for the authenticated user. `date` is required and must be an ISO-8601 calendar date (`YYYY-MM-DD`); invalid or missing values return `400`. A date with no meals or daily aggregate returns `200` with zero consumed totals and an empty `meals` array. Dates are calendar dates, not instants: the backend does not shift the requested date to or from UTC. Meal entries are assigned to the date in the URL. When choosing a date for “today”, the frontend should use the user's configured profile timezone.
+
+The response schema is:
+
+```json
+{
+  "type": "object",
+  "required": ["date", "consumed", "goals", "meals"],
+  "properties": {
+    "date": { "type": "string", "format": "date" },
+    "consumed": {
+      "type": "object",
+      "required": ["calories", "protein", "carbohydrates", "fat", "fibre"],
+      "properties": {
+        "calories": { "type": "number" },
+        "protein": { "type": "number" },
+        "carbohydrates": { "type": "number" },
+        "fat": { "type": "number" },
+        "fibre": { "type": "number" }
+      }
+    },
+    "goals": {
+      "type": "object",
+      "required": ["calories", "protein", "carbohydrates", "fat", "fibre"],
+      "properties": {
+        "calories": { "type": ["number", "null"] },
+        "protein": { "type": ["number", "null"] },
+        "carbohydrates": { "type": ["number", "null"] },
+        "fat": { "type": ["number", "null"] },
+        "fibre": { "type": ["number", "null"] }
+      }
+    },
+    "meals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "foods"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "name": { "type": "string" },
+          "foods": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "name", "servingSize", "calories", "protein", "carbohydrates", "fat", "fibre"],
+              "properties": {
+                "id": { "type": "string", "format": "uuid" },
+                "name": { "type": "string" },
+                "servingSize": { "type": ["string", "null"] },
+                "calories": { "type": "number" },
+                "protein": { "type": "number" },
+                "carbohydrates": { "type": "number" },
+                "fat": { "type": "number" },
+                "fibre": { "type": "number" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+Example response:
+
+```json
+{
+  "date": "2026-12-27",
+  "consumed": { "calories": 190, "protein": 7, "carbohydrates": 33, "fat": 3.5, "fibre": 5 },
+  "goals": { "calories": null, "protein": null, "carbohydrates": null, "fat": null, "fibre": null },
+  "meals": [
+    {
+      "id": "550e8400-e29b-41d4-a716-446655440000",
+      "name": "Breakfast",
+      "foods": [
+        {
+          "id": "550e8400-e29b-41d4-a716-446655440001",
+          "name": "Oats",
+          "servingSize": "50 g",
+          "calories": 190,
+          "protein": 7,
+          "carbohydrates": 33,
+          "fat": 3.5,
+          "fibre": 5
+        }
+      ]
+    }
+  ]
+}
+```
+
+Nutrition goals are returned as `null` until the backend has a source for them. Consumed totals are summed from a day's food entries when present; if there are none, the existing daily aggregate is returned, or zero totals if neither exists. The legacy `POST /api/v1/nutrition/daily` and `PUT /api/v1/nutrition/daily/{date}` aggregate APIs remain available.
+
+Meals can be logged with `POST /api/v1/nutrition/daily/{date}/meals` using a required meal `name` and a non-empty `foods` array. Each food requires `name`, `calories`, `protein`, `carbohydrates`, `fat`, and `fibre`; `servingSize` is optional. `DELETE /api/v1/nutrition/meals/{id}` deletes a meal and its food entries. Both routes require the same authentication and user ownership checks as the daily GET. Send `Authorization: Bearer <accessToken>`; missing, invalid, or expired tokens return `401`.
 
 ### Authentication
 
