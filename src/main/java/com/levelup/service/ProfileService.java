@@ -4,6 +4,8 @@ import com.levelup.dto.ProfileDtos.*;
 import com.levelup.entity.*;
 import com.levelup.exception.ResourceNotFoundException;
 import com.levelup.repository.*;
+import java.time.DateTimeException;
+import java.time.ZoneId;
 import java.util.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,6 +42,11 @@ public class ProfileService {
             throw new IllegalArgumentException("Preferred training days must be unique");
         if (r.preferredTrainingDays().size()!=r.trainingFrequency())
             throw new IllegalArgumentException("Training frequency must match the number of preferred training days");
+        try {
+            ZoneId.of(r.timezone());
+        } catch (DateTimeException ex) {
+            throw new IllegalArgumentException("Timezone must be a valid IANA timezone",ex);
+        }
 
         User user=users.findById(userId).orElseThrow(() -> new ResourceNotFoundException("User", userId));
         FitnessProfile profile=profiles.findByUserId(userId).orElseGet(() -> profiles.save(new FitnessProfile(user)));
@@ -69,6 +76,14 @@ public class ProfileService {
             restrictions.save(new MovementRestriction(profile,exercise,restriction.restrictionText()));
         }
         return response(profile);
+    }
+
+    public void initializeForSignup(User user) {
+        FitnessProfile profile=profiles.save(new FitnessProfile(user));
+        goals.save(new FitnessGoal(profile,FitnessGoalType.GENERAL_FITNESS,1,true));
+        days.save(new PreferredTrainingDay(profile,java.time.DayOfWeek.MONDAY));
+        days.save(new PreferredTrainingDay(profile,java.time.DayOfWeek.WEDNESDAY));
+        days.save(new PreferredTrainingDay(profile,java.time.DayOfWeek.FRIDAY));
     }
 
     private ProfileResponse response(FitnessProfile profile) {

@@ -82,6 +82,41 @@ Additional implementation endpoints include:
 
 All training endpoints are under `/api/v1`. UUIDs are used for identifiers. JSON date fields use ISO-8601 (`YYYY-MM-DD` for workout dates and UTC instants for timestamps). Validation failures use the common API error response.
 
+### Fitness profile
+
+`GET /api/v1/profile` (also `/api/v1/users/me/profile`) returns the authenticated user's profile. `PUT /api/v1/profile` updates it; neither route accepts a user ID because identity comes from the bearer token. Signups receive a default profile, and the database migration initializes profiles for existing accounts. Defaults include `Asia/Kolkata`, `GENERAL_FITNESS`, `BEGINNER`, three preferred training days, and empty equipment, secondary-goal, muscle-priority, and restriction lists.
+
+The PUT body is:
+
+```json
+{
+  "primaryGoal": "STRENGTH",
+  "experienceLevel": "INTERMEDIATE",
+  "ageYears": 30,
+  "heightCm": 175,
+  "yearsTraining": 4.5,
+  "monthsTraining": 0,
+  "trainingFrequency": 3,
+  "currentTrainingFrequency": 3,
+  "workoutDurationMinutes": 60,
+  "gymEnvironment": "COMMERCIAL_GYM",
+  "timezone": "Asia/Kolkata",
+  "squatFamiliarity": "FAMILIAR",
+  "benchPressFamiliarity": "FAMILIAR",
+  "deadliftFamiliarity": "FAMILIAR",
+  "overheadPressFamiliarity": "FAMILIAR",
+  "currentProgrammeStatus": "ACTIVE",
+  "injuryOrMovementNotes": null,
+  "preferredTrainingDays": ["MONDAY", "WEDNESDAY", "FRIDAY"],
+  "equipment": ["Barbell"],
+  "secondaryGoals": [{"goal": "MUSCLE_BUILDING", "priority": 2, "primary": false}],
+  "musclePriorities": [{"muscleGroup": "Back", "priority": 4}],
+  "restrictions": []
+}
+```
+
+`ageYears`, `heightCm`, `yearsTraining`, `currentTrainingFrequency`, familiarity/status fields, and `injuryOrMovementNotes` may be null as allowed by validation. `timezone` must be a valid IANA timezone such as `Asia/Kolkata`. Preferred training-day count must equal `trainingFrequency`. The response includes `id`, `userId`, the profile fields above, and the resolved lists `preferredTrainingDays`, `equipment`, `secondaryGoals`, `musclePriorities`, and `restrictions`.
+
 ### Daily nutrition
 
 `GET /api/v1/nutrition/daily?date=YYYY-MM-DD` returns a daily record for the authenticated user. `date` is required and must be an ISO-8601 calendar date (`YYYY-MM-DD`); invalid or missing values return `400`. A date with no meals or daily aggregate returns `200` with zero consumed totals and an empty `meals` array. Dates are calendar dates, not instants: the backend does not shift the requested date to or from UTC. Meal entries are assigned to the date in the URL. When choosing a date for “today”, the frontend should use the user's configured profile timezone.

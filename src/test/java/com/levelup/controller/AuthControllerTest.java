@@ -199,6 +199,66 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.totalWorkouts").value(0))
                 .andExpect(jsonPath("$.totalPrs").value(0))
                 .andExpect(jsonPath("$.recentVolumeTrend", hasSize(30)));
+
+        mockMvc.perform(get("/api/v1/profile").header("Authorization", "Bearer " + account.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").isNotEmpty())
+                .andExpect(jsonPath("$.userId").value(account.id().toString()))
+                .andExpect(jsonPath("$.primaryGoal").value("GENERAL_FITNESS"))
+                .andExpect(jsonPath("$.experienceLevel").value("BEGINNER"))
+                .andExpect(jsonPath("$.timezone").value("Asia/Kolkata"))
+                .andExpect(jsonPath("$.preferredTrainingDays", hasSize(3)))
+                .andExpect(jsonPath("$.equipment", hasSize(0)))
+                .andExpect(jsonPath("$.secondaryGoals", hasSize(0)))
+                .andExpect(jsonPath("$.musclePriorities", hasSize(0)))
+                .andExpect(jsonPath("$.restrictions", hasSize(0)));
+    }
+
+    @Test
+    void profileCanBeUpdatedAndRejectsInvalidTimezone() throws Exception {
+        Account account=createAccount("Profile","profile-"+UUID.randomUUID()+"@example.com","securePass123");
+        String payload="""
+                {
+                  "primaryGoal":"STRENGTH",
+                  "experienceLevel":"INTERMEDIATE",
+                  "ageYears":30,
+                  "heightCm":175,
+                  "yearsTraining":4.5,
+                  "monthsTraining":0,
+                  "trainingFrequency":3,
+                  "currentTrainingFrequency":3,
+                  "workoutDurationMinutes":60,
+                  "gymEnvironment":"COMMERCIAL_GYM",
+                  "timezone":"Asia/Kolkata",
+                  "squatFamiliarity":"FAMILIAR",
+                  "benchPressFamiliarity":"FAMILIAR",
+                  "deadliftFamiliarity":"FAMILIAR",
+                  "overheadPressFamiliarity":"FAMILIAR",
+                  "currentProgrammeStatus":"ACTIVE",
+                  "injuryOrMovementNotes":null,
+                  "preferredTrainingDays":["MONDAY","WEDNESDAY","FRIDAY"],
+                  "equipment":["Barbell"],
+                  "secondaryGoals":[{"goal":"MUSCLE_BUILDING","priority":2,"primary":false}],
+                  "musclePriorities":[{"muscleGroup":"Back","priority":4}],
+                  "restrictions":[]
+                }
+                """;
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/v1/profile")
+                        .header("Authorization","Bearer "+account.token())
+                        .contentType(MediaType.APPLICATION_JSON).content(payload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.userId").value(account.id().toString()))
+                .andExpect(jsonPath("$.primaryGoal").value("STRENGTH"))
+                .andExpect(jsonPath("$.timezone").value("Asia/Kolkata"))
+                .andExpect(jsonPath("$.equipment[0]").value("Barbell"))
+                .andExpect(jsonPath("$.secondaryGoals[0].goal").value("MUSCLE_BUILDING"));
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/v1/profile")
+                        .header("Authorization","Bearer "+account.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload.replace("Asia/Kolkata","Not/A_Timezone")))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
