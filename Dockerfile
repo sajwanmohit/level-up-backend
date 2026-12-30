@@ -11,4 +11,4 @@ WORKDIR /app
 COPY --from=build /workspace/target/level-up-backend-0.1.0-SNAPSHOT.jar app.jar
 USER app
 EXPOSE 8080
-ENTRYPOINT ["java", "-jar", "/app/app.jar"]
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75.0", "-jar", "/app/app.jar"]

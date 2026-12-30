@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -21,12 +22,16 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
     public static final String REQUEST_ID_HEADER = "X-Request-Id";
     private static final Logger logger = LoggerFactory.getLogger(RequestLoggingFilter.class);
     private static final String REQUEST_ID_MDC_KEY = "requestId";
+    private static final Pattern VALID_REQUEST_ID = Pattern.compile("[A-Za-z0-9._-]{1,64}");
 
     @Override
     protected void doFilterInternal(@NonNull HttpServletRequest request, @NonNull HttpServletResponse response,
                                     @NonNull FilterChain filterChain)
             throws ServletException, IOException {
-        String requestId = UUID.randomUUID().toString();
+        String suppliedId = request.getHeader(REQUEST_ID_HEADER);
+        if (suppliedId == null) suppliedId = request.getHeader("X-Correlation-ID");
+        String requestId = suppliedId != null && VALID_REQUEST_ID.matcher(suppliedId).matches()
+                ? suppliedId : UUID.randomUUID().toString();
         long startTime = System.nanoTime();
         String previousRequestId = MDC.get(REQUEST_ID_MDC_KEY);
         response.setHeader(REQUEST_ID_HEADER, requestId);

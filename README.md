@@ -22,6 +22,8 @@ Alternatively start only the local database with `docker compose up -d postgres`
 
 ## Environment and database
 
+See [OPERATIONS.md](OPERATIONS.md) for staging/production settings, controlled migrations, health/metrics and the release checklist.
+
 `application.yml` contains common safe defaults and selects `local` as the default profile. `application-local.yml` connects to local Postgres. `application-prod.yml` requires production database host, port, database, user and password variables. Never commit `.env` or production credentials. Render's PostgreSQL internal connection values should be provided through its environment settings.
 
 | Variable | Local example / purpose |

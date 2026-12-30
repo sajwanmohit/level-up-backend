@@ -106,6 +106,24 @@ class AuthControllerTest {
     }
 
     @Test
+    void metricsAreAvailableOnlyToMappedLevelUpAdministrators() throws Exception {
+        UUID centralSubject = UUID.randomUUID();
+        User user = new User("Operations", "operations-" + centralSubject + "@example.com");
+        user.setCentralSubject(centralSubject);
+        users.saveAndFlush(user);
+
+        mockMvc.perform(get("/actuator/prometheus")
+                        .header("Authorization", "Bearer "
+                                + tokenFor(centralSubject, List.of("LEVELUP_USER"))))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/actuator/prometheus")
+                        .header("Authorization", "Bearer "
+                                + tokenFor(centralSubject, List.of("LEVELUP_ADMIN"))))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void existingLocalEmailRequiresExplicitAccountLinkingAndIsNotAutoMerged() throws Exception {
         String email = "legacy-" + UUID.randomUUID() + "@example.com";
         User legacy = users.save(new User("Legacy", email));
