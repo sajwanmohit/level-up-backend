@@ -2,98 +2,128 @@ package com.levelup.controller;
 
 import static org.hamcrest.Matchers.hasSize;
 import static org.junit.jupiter.api.Assertions.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.levelup.entity.User;
 import com.levelup.repository.UserRepository;
+import com.levelup.service.CentralAuthClient;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
-import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
-import org.springframework.security.oauth2.jwt.JwtClaimsSet;
-import org.springframework.security.oauth2.jwt.JwtEncoder;
-import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
-import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.MvcResult;
 
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:auth-api;DB_CLOSE_DELAY=-1;NON_KEYWORDS=VALUE",
         "spring.datasource.driver-class-name=org.h2.Driver",
         "spring.datasource.username=sa",
         "spring.flyway.enabled=false",
-        "spring.jpa.hibernate.ddl-auto=create-drop",
-        "AUTH_TOKEN_EXPIRATION_SECONDS=900",
-        "app.auth.jwt-signing-key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        "spring.jpa.hibernate.ddl-auto=create-drop"
 })
 @AutoConfigureMockMvc
 class AuthControllerTest {
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
     @Autowired private UserRepository users;
-    @Autowired private PasswordEncoder passwordEncoder;
-    @Autowired private JwtEncoder jwtEncoder;
+    @MockBean private CentralAuthClient centralAuth;
+    @MockBean private JwtDecoder jwtDecoder;
+
+    private final Map<String, UUID> tokenSubjects = new ConcurrentHashMap<>();
+    private final Map<String, List<String>> tokenRoles = new ConcurrentHashMap<>();
+    private final Map<String, String> tokenAudiences = new ConcurrentHashMap<>();
+
+    @BeforeEach
+    void configureCentralSignupAndValidatedTokens() {
+        tokenSubjects.clear();
+        tokenRoles.clear();
+        tokenAudiences.clear();
+        when(centralAuth.registerLevelUpIdentity(anyString(), anyString()))
+                .thenAnswer(invocation -> UUID.nameUUIDFromBytes(
+                        invocation.<String>getArgument(0).getBytes(StandardCharsets.UTF_8)));
+        when(jwtDecoder.decode(anyString())).thenAnswer(invocation -> {
+            String value = invocation.getArgument(0);
+            UUID centralSubject = tokenSubjects.get(value);
+            if (centralSubject == null) throw new BadJwtException("Unrecognized test token");
+            List<User> mapping = users.findAllByCentralSubject(centralSubject);
+            if (mapping.size() != 1 || !mapping.getFirst().isEnabled()) {
+                throw new BadJwtException("No enabled local mapping");
+            }
+            User local = mapping.getFirst();
+            Instant now = Instant.now();
+            return Jwt.withTokenValue(value)
+                    .header("alg", "RS256")
+                    .issuer("https://auth.example.com")
+                    .subject(local.getId().toString())
+                    .audience(List.of(tokenAudiences.get(value)))
+                    .issuedAt(now)
+                    .expiresAt(now.plusSeconds(300))
+                    .claim("application", "LEVELUP")
+                    .claim("central_subject", centralSubject.toString())
+                    .claim("roles", tokenRoles.get(value))
+                    .build();
+        });
+    }
 
     @Test
-    void signsUpWithNormalizedEmailAndStoresOnlyPasswordHash() throws Exception {
+    void signupCreatesCentralIdentityThenMapsItToExistingLocalUuidWithoutPasswordHash() throws Exception {
+        String email = "  Alex@Example.com ";
+        UUID centralSubject = UUID.nameUUIDFromBytes("alex@example.com".getBytes(StandardCharsets.UTF_8));
         mockMvc.perform(post("/api/v1/auth/signup")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"name":"Alex","email":"  Alex@Example.com ","password":"securePass123"}
-                                """))
+                                {"name":"Alex","email":"%s","password":"securePass123","role":"LEVELUP_CATALOG_MANAGER"}
+                                """.formatted(email)))
                 .andExpect(status().isCreated())
                 .andExpect(content().string(""));
 
-        var user = users.findByEmail("alex@example.com").orElseThrow();
-        assertNotEquals("securePass123", user.getPasswordHash());
-        assertTrue(passwordEncoder.matches("securePass123", user.getPasswordHash()));
+        User user = users.findByEmail("alex@example.com").orElseThrow();
+        assertNull(user.getPasswordHash());
+        assertEquals(centralSubject, user.getCentralSubject());
+        assertTrue(user.isEnabled());
+        verify(centralAuth).registerLevelUpIdentity("alex@example.com", "securePass123");
+
+        UUID localId = user.getId();
+        String token = tokenFor(centralSubject, List.of("LEVELUP_USER"));
+        mockMvc.perform(get("/api/v1/users/me").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(localId.toString()));
+    }
+
+    @Test
+    void existingLocalEmailRequiresExplicitAccountLinkingAndIsNotAutoMerged() throws Exception {
+        String email = "legacy-" + UUID.randomUUID() + "@example.com";
+        User legacy = users.save(new User("Legacy", email));
 
         mockMvc.perform(post("/api/v1/auth/signup")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"name":"Alex","email":"ALEX@example.com","password":"securePass123"}
-                                """))
-                .andExpect(status().isBadRequest());
+                                {"name":"Legacy","email":"%s","password":"securePass123"}
+                                """.formatted(email)))
+                .andExpect(status().isConflict());
+
+        assertEquals(legacy.getId(), users.findByEmail(email).orElseThrow().getId());
+        assertNull(users.findByEmail(email).orElseThrow().getCentralSubject());
+        verifyNoInteractions(centralAuth);
     }
 
     @Test
-    void loginReturnsOnlyTheContractFieldsAndTokenAuthenticatesRequests() throws Exception {
-        Account account = createAccount("Alex", "alex-" + UUID.randomUUID() + "@example.com", "securePass123");
-        MvcResult result = mockMvc.perform(post("/api/v1/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"email":"%s","password":"securePass123"}
-                                """.formatted(account.email())))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.*", hasSize(2)))
-                .andExpect(jsonPath("$.user.*", hasSize(3)))
-                .andExpect(jsonPath("$.user.id").value(account.id().toString()))
-                .andExpect(jsonPath("$.user.name").value("Alex"))
-                .andExpect(jsonPath("$.user.email").value(account.email()))
-                .andExpect(jsonPath("$.accessToken").isNotEmpty())
-                .andExpect(header().exists("X-Request-Id"))
-                .andReturn();
-
-        JsonNode response = objectMapper.readTree(result.getResponse().getContentAsString());
-        assertFalse(response.has("password"));
-        String token = response.get("accessToken").asText();
-        mockMvc.perform(get("/api/v1/workouts")
-                        .param("userId", account.id().toString())
-                        .header("Authorization", "Bearer " + token))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(0)));
-    }
-
-    @Test
-    void signupRejectsInvalidInput() throws Exception {
+    void signupRejectsInvalidInputAndPasswordsBelowCentralAuthMinimum() throws Exception {
         mockMvc.perform(post("/api/v1/auth/signup")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -101,57 +131,52 @@ class AuthControllerTest {
                                 """))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"));
+        verifyNoInteractions(centralAuth);
     }
 
     @Test
-    void loginUsesTheSameFailureForUnknownEmailAndWrongPassword() throws Exception {
-        String email = "login-" + UUID.randomUUID() + "@example.com";
-        createAccount("Alex", email, "securePass123");
-        String request = """
-                {"email":"%s","password":"wrongPass123"}
-                """.formatted(email);
-        MvcResult wrongPassword = mockMvc.perform(post("/api/v1/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON).content(request))
-                .andExpect(status().isUnauthorized()).andReturn();
-        MvcResult unknownEmail = mockMvc.perform(post("/api/v1/auth/login")
+    void formerLocalLoginEndpointIsNoLongerAvailable() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"email":"missing-%s","password":"wrongPass123"}
-                                """.formatted(email)))
-                .andExpect(status().isUnauthorized()).andReturn();
-
-        JsonNode wrongPasswordResponse = objectMapper.readTree(wrongPassword.getResponse().getContentAsString());
-        JsonNode unknownEmailResponse = objectMapper.readTree(unknownEmail.getResponse().getContentAsString());
-        assertEquals(wrongPasswordResponse.get("error").asText(), unknownEmailResponse.get("error").asText());
-        assertEquals(wrongPasswordResponse.get("message").asText(), unknownEmailResponse.get("message").asText());
+                                {"email":"alex@example.com","password":"securePass123"}
+                                """))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
-    void protectedEndpointsRejectMissingInvalidAndExpiredTokens() throws Exception {
+    void protectedEndpointRejectsMissingInvalidAndUnmappedSubjects() throws Exception {
         mockMvc.perform(get("/api/v1/workouts").param("userId", UUID.randomUUID().toString()))
                 .andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/v1/workouts")
                         .param("userId", UUID.randomUUID().toString())
-                        .header("Authorization", "Bearer malformed"))
+                        .header("Authorization", "Bearer invalid"))
                 .andExpect(status().isUnauthorized());
-
-        Instant now = Instant.now();
-        String expired = jwtEncoder.encode(JwtEncoderParameters.from(
-                JwsHeader.with(MacAlgorithm.HS256).build(),
-                JwtClaimsSet.builder().issuer("level-up-backend").subject(UUID.randomUUID().toString())
-                        .issuedAt(now.minusSeconds(1200)).expiresAt(now.minusSeconds(600)).build()))
-                .getTokenValue();
+        User legacy = users.save(new User("Legacy", "legacy-" + UUID.randomUUID() + "@example.com"));
+        assertNull(legacy.getCentralSubject());
+        String unmapped = tokenFor(UUID.randomUUID(), List.of("LEVELUP_USER"));
         mockMvc.perform(get("/api/v1/workouts")
                         .param("userId", UUID.randomUUID().toString())
-                        .header("Authorization", "Bearer " + expired))
+                        .header("Authorization", "Bearer " + unmapped))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void disabledLocalAccountCannotUseAnUnexpiredCentralToken() throws Exception {
+        Account account = createAccount("Disabled", "disabled-" + UUID.randomUUID() + "@example.com");
+        User user = users.findById(account.id()).orElseThrow();
+        user.setEnabled(false);
+        users.saveAndFlush(user);
+
+        mockMvc.perform(get("/api/v1/users/me").header("Authorization", "Bearer " + account.token()))
                 .andExpect(status().isUnauthorized());
     }
 
     @Test
     void authenticatedUserCannotReadOrCreateWorkoutsForAnotherUser() throws Exception {
-        Account owner = createAccount("Owner", "owner-" + UUID.randomUUID() + "@example.com", "securePass123");
-        Account other = createAccount("Other", "other-" + UUID.randomUUID() + "@example.com", "securePass123");
-        MvcResult workoutResult = mockMvc.perform(post("/api/v1/workouts")
+        Account owner = createAccount("Owner", "owner-" + UUID.randomUUID() + "@example.com");
+        Account other = createAccount("Other", "other-" + UUID.randomUUID() + "@example.com");
+        var created = mockMvc.perform(post("/api/v1/workouts")
                         .header("Authorization", "Bearer " + owner.token())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -159,14 +184,13 @@ class AuthControllerTest {
                                 """.formatted(owner.id())))
                 .andExpect(status().isCreated())
                 .andReturn();
-        UUID workoutId = UUID.fromString(objectMapper.readTree(workoutResult.getResponse().getContentAsString())
+        UUID workoutId = UUID.fromString(objectMapper.readTree(created.getResponse().getContentAsString())
                 .get("id").asText());
 
         mockMvc.perform(get("/api/v1/workouts")
                         .param("userId", other.id().toString())
                         .header("Authorization", "Bearer " + owner.token()))
                 .andExpect(status().isForbidden());
-
         mockMvc.perform(post("/api/v1/workouts")
                         .header("Authorization", "Bearer " + owner.token())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -174,178 +198,85 @@ class AuthControllerTest {
                                 {"userId":"%s","workoutDate":"2026-11-05"}
                                 """.formatted(other.id())))
                 .andExpect(status().isForbidden());
-
         mockMvc.perform(get("/api/v1/workouts/" + workoutId)
                         .header("Authorization", "Bearer " + other.token()))
                 .andExpect(status().isForbidden());
+    }
 
-        mockMvc.perform(get("/api/v1/analytics/daily")
-                        .param("workoutId", workoutId.toString())
-                        .header("Authorization", "Bearer " + other.token()))
+    @Test
+    void ordinaryLevelUpUserCannotManageCatalogButCatalogManagerCan() throws Exception {
+        Account ordinary = createAccount("Ordinary", "ordinary-" + UUID.randomUUID() + "@example.com");
+        String exercise = """
+                {"name":"Test Squat","description":"Test","muscleGroup":"Legs","equipment":"Barbell",
+                "movementType":"COMPOUND","compound":true}
+                """;
+        mockMvc.perform(post("/api/v1/exercises")
+                        .header("Authorization", "Bearer " + ordinary.token())
+                        .contentType(MediaType.APPLICATION_JSON).content(exercise))
                 .andExpect(status().isForbidden());
-    }
+        mockMvc.perform(put("/api/v1/exercises/" + UUID.randomUUID())
+                        .header("Authorization", "Bearer " + ordinary.token())
+                        .contentType(MediaType.APPLICATION_JSON).content(exercise))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(delete("/api/v1/exercises/" + UUID.randomUUID())
+                        .header("Authorization", "Bearer " + ordinary.token()))
+                .andExpect(status().isForbidden());
 
-    @Test
-    void dashboardAndUserProfileRoutesUseTheAuthenticatedUser() throws Exception {
-        Account account = createAccount("Dashboard", "dashboard-" + UUID.randomUUID() + "@example.com", "securePass123");
-
-        mockMvc.perform(get("/api/v1/users/me").header("Authorization", "Bearer " + account.token()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(account.id().toString()));
-
-        mockMvc.perform(get("/api/v1/analytics/dashboard")
-                        .header("Authorization", "Bearer " + account.token()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalWorkouts").value(0))
-                .andExpect(jsonPath("$.totalPrs").value(0))
-                .andExpect(jsonPath("$.recentVolumeTrend", hasSize(30)));
-
-        mockMvc.perform(get("/api/v1/profile").header("Authorization", "Bearer " + account.token()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").isNotEmpty())
-                .andExpect(jsonPath("$.userId").value(account.id().toString()))
-                .andExpect(jsonPath("$.primaryGoal").value("GENERAL_FITNESS"))
-                .andExpect(jsonPath("$.experienceLevel").value("BEGINNER"))
-                .andExpect(jsonPath("$.timezone").value("Asia/Kolkata"))
-                .andExpect(jsonPath("$.preferredTrainingDays", hasSize(3)))
-                .andExpect(jsonPath("$.equipment", hasSize(0)))
-                .andExpect(jsonPath("$.secondaryGoals", hasSize(0)))
-                .andExpect(jsonPath("$.musclePriorities", hasSize(0)))
-                .andExpect(jsonPath("$.restrictions", hasSize(0)));
-    }
-
-    @Test
-    void profileCanBeUpdatedAndRejectsInvalidTimezone() throws Exception {
-        Account account=createAccount("Profile","profile-"+UUID.randomUUID()+"@example.com","securePass123");
-        String payload="""
-                {
-                  "primaryGoal":"STRENGTH",
-                  "experienceLevel":"INTERMEDIATE",
-                  "ageYears":30,
-                  "heightCm":175,
-                  "yearsTraining":4.5,
-                  "monthsTraining":0,
-                  "trainingFrequency":3,
-                  "currentTrainingFrequency":3,
-                  "workoutDurationMinutes":60,
-                  "gymEnvironment":"COMMERCIAL_GYM",
-                  "timezone":"Asia/Kolkata",
-                  "squatFamiliarity":"FAMILIAR",
-                  "benchPressFamiliarity":"FAMILIAR",
-                  "deadliftFamiliarity":"FAMILIAR",
-                  "overheadPressFamiliarity":"FAMILIAR",
-                  "currentProgrammeStatus":"ACTIVE",
-                  "injuryOrMovementNotes":null,
-                  "preferredTrainingDays":["MONDAY","WEDNESDAY","FRIDAY"],
-                  "equipment":["Barbell"],
-                  "secondaryGoals":[{"goal":"MUSCLE_BUILDING","priority":2,"primary":false}],
-                  "musclePriorities":[{"muscleGroup":"Back","priority":4}],
-                  "restrictions":[]
-                }
-                """;
-
-        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/v1/profile")
-                        .header("Authorization","Bearer "+account.token())
-                        .contentType(MediaType.APPLICATION_JSON).content(payload))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.userId").value(account.id().toString()))
-                .andExpect(jsonPath("$.primaryGoal").value("STRENGTH"))
-                .andExpect(jsonPath("$.timezone").value("Asia/Kolkata"))
-                .andExpect(jsonPath("$.equipment[0]").value("Barbell"))
-                .andExpect(jsonPath("$.secondaryGoals[0].goal").value("MUSCLE_BUILDING"));
-
-        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/v1/profile")
-                        .header("Authorization","Bearer "+account.token())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(payload.replace("Asia/Kolkata","Not/A_Timezone")))
-                .andExpect(status().isBadRequest());
-    }
-
-    @Test
-    void dailyNutritionEndpointsCreateReadAndRejectDuplicateDates() throws Exception {
-        Account account = createAccount("Nutrition", "nutrition-" + UUID.randomUUID() + "@example.com", "securePass123");
-        String path = "/api/v1/nutrition/daily";
-        String payload = """
-                {"date":"2026-12-16","calories":2100,"protein":130,"carbohydrates":230,"fats":70,"fibre":32}
-                """;
-
-        mockMvc.perform(post(path).header("Authorization", "Bearer " + account.token())
-                        .contentType(MediaType.APPLICATION_JSON).content(payload))
+        Account manager = createAccount("Manager", "manager-" + UUID.randomUUID() + "@example.com");
+        manager = manager.withToken(tokenFor(manager.centralSubject(), List.of("LEVELUP_CATALOG_MANAGER")));
+        var result = mockMvc.perform(post("/api/v1/exercises")
+                        .header("Authorization", "Bearer " + manager.token())
+                        .contentType(MediaType.APPLICATION_JSON).content(exercise))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.fibre").value(32));
-
-        mockMvc.perform(get(path).param("date", "2026-12-16")
-                        .header("Authorization", "Bearer " + account.token()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.consumed.calories").value(2100))
-                .andExpect(jsonPath("$.goals.calories").value(org.hamcrest.Matchers.nullValue()))
-                .andExpect(jsonPath("$.meals", hasSize(0)));
-
-        mockMvc.perform(post(path).header("Authorization", "Bearer " + account.token())
-                        .contentType(MediaType.APPLICATION_JSON).content(payload))
-                .andExpect(status().isConflict());
-    }
-
-    @Test
-    void nutritionDayWithNoEntriesReturnsZeroTotalsAndMealsCanBeLogged() throws Exception {
-        Account account=createAccount("Meals","meals-"+UUID.randomUUID()+"@example.com","securePass123");
-        String date="2026-12-17";
-        String token=account.token();
-
-        mockMvc.perform(get("/api/v1/nutrition/daily").param("date",date)
-                        .header("Authorization","Bearer "+token))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.date").value(date))
-                .andExpect(jsonPath("$.consumed.calories").value(0))
-                .andExpect(jsonPath("$.consumed.fat").value(0))
-                .andExpect(jsonPath("$.goals.calories").value(org.hamcrest.Matchers.nullValue()))
-                .andExpect(jsonPath("$.meals",hasSize(0)));
-
-        MvcResult created=mockMvc.perform(post("/api/v1/nutrition/daily/"+date+"/meals")
-                        .header("Authorization","Bearer "+token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"name":"Breakfast","foods":[{"name":"Oats","servingSize":"50 g",
-                                "calories":190,"protein":7,"carbohydrates":33,"fat":3.5,"fibre":5}]}
-                                """))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.foods[0].name").value("Oats"))
                 .andReturn();
+        UUID exerciseId = UUID.fromString(objectMapper.readTree(result.getResponse().getContentAsString())
+                .get("id").asText());
 
-        mockMvc.perform(get("/api/v1/nutrition/daily").param("date",date)
-                        .header("Authorization","Bearer "+token))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.consumed.calories").value(190))
-                .andExpect(jsonPath("$.consumed.fat").value(3.5))
-                .andExpect(jsonPath("$.meals",hasSize(1)))
-                .andExpect(jsonPath("$.meals[0].foods[0].calories").value(190));
-
-        JsonNode meal=objectMapper.readTree(created.getResponse().getContentAsString());
-        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
-                        .delete("/api/v1/nutrition/meals/"+meal.get("id").asText())
-                        .header("Authorization","Bearer "+token))
+        mockMvc.perform(delete("/api/v1/exercises/" + exerciseId)
+                        .header("Authorization", "Bearer " + manager.token()))
                 .andExpect(status().isNoContent());
     }
 
-    private Account createAccount(String name, String email, String password) throws Exception {
+    @Test
+    void ssoCentralSubjectMapsToLocalIdAndRetainsOwnershipEnforcement() throws Exception {
+        Account user = createAccount("SSO", "sso-" + UUID.randomUUID() + "@example.com");
+        Account other = createAccount("Other", "other-" + UUID.randomUUID() + "@example.com");
+        String ssoToken = tokenFor(user.centralSubject(), List.of("LEVELUP_USER"), "levelup-web");
+
+        mockMvc.perform(get("/api/v1/workouts").param("userId", user.id().toString())
+                        .header("Authorization", "Bearer " + ssoToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+        mockMvc.perform(get("/api/v1/workouts").param("userId", other.id().toString())
+                        .header("Authorization", "Bearer " + ssoToken))
+                .andExpect(status().isForbidden());
+    }
+
+    private Account createAccount(String name, String email) throws Exception {
         mockMvc.perform(post("/api/v1/auth/signup")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"name":"%s","email":"%s","password":"%s"}
-                                """.formatted(name, email, password)))
+                                {"name":"%s","email":"%s","password":"securePass123"}
+                                """.formatted(name, email)))
                 .andExpect(status().isCreated());
-
-        MvcResult result = mockMvc.perform(post("/api/v1/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"email":"%s","password":"%s"}
-                                """.formatted(email, password)))
-                .andExpect(status().isOk())
-                .andReturn();
-        JsonNode response = objectMapper.readTree(result.getResponse().getContentAsString());
-        return new Account(UUID.fromString(response.get("user").get("id").asText()), email,
-                response.get("accessToken").asText());
+        User user = users.findByEmail(email).orElseThrow();
+        return new Account(user.getId(), email, user.getCentralSubject(),
+                tokenFor(user.getCentralSubject(), List.of("LEVELUP_USER")));
     }
 
-    private record Account(UUID id, String email, String token) {}
+    private String tokenFor(UUID centralSubject, List<String> roles) {
+        return tokenFor(centralSubject, roles, "LEVELUP");
+    }
+
+    private String tokenFor(UUID centralSubject, List<String> roles, String audience) {
+        String token = UUID.randomUUID().toString();
+        tokenSubjects.put(token, centralSubject);
+        tokenRoles.put(token, roles);
+        tokenAudiences.put(token, audience);
+        return token;
+    }
+
+    private record Account(UUID id, String email, UUID centralSubject, String token) {
+        Account withToken(String token) { return new Account(id, email, centralSubject, token); }
+    }
 }

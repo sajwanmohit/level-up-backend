@@ -1,49 +1,73 @@
 package com.levelup.service;
 
-import java.util.Base64;
-import javax.crypto.SecretKey;
-import javax.crypto.spec.SecretKeySpec;
+import com.levelup.repository.UserRepository;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
-import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
-import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
-import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
-import com.nimbusds.jose.jwk.source.ImmutableSecret;
-import java.time.Duration;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 
 @Configuration
 public class JwtConfig {
-    public static final String ISSUER = "level-up-backend";
+    private static final Set<String> LEVELUP_ROLES = Set.of(
+            "LEVELUP_USER", "LEVELUP_ADMIN", "LEVELUP_CATALOG_MANAGER");
 
     @Bean
-    SecretKey jwtSecretKey(@Value("${app.auth.jwt-signing-key}") String encodedSecret) {
-        byte[] key;
-        try {
-            key = Base64.getDecoder().decode(encodedSecret);
-        } catch (IllegalArgumentException exception) {
-            throw new IllegalStateException("JWT_SIGNING_KEY must be a Base64-encoded 256-bit key");
-        }
-        if (key.length < 32) throw new IllegalStateException("JWT_SIGNING_KEY must contain at least 32 bytes");
-        return new SecretKeySpec(key, "HmacSHA256");
+    JwtDecoder jwtDecoder(
+            UserRepository users,
+            @Value("${app.auth.jwk-set-uri}") String jwkSetUri,
+            @Value("${app.auth.issuer}") String issuer,
+            @Value("${app.auth.allowed-audiences}") String configuredAudiences) {
+        NimbusJwtDecoder verifier = NimbusJwtDecoder.withJwkSetUri(jwkSetUri)
+                .jwsAlgorithm(SignatureAlgorithm.RS256)
+                .build();
+
+        Set<String> audiences = Arrays.stream(configuredAudiences.split(","))
+                .map(String::trim).filter(value -> !value.isEmpty())
+                .collect(Collectors.toUnmodifiableSet());
+        OAuth2TokenValidator<Jwt> audienceValidator = jwt -> jwt.getAudience().size() == 1
+                && audiences.contains(jwt.getAudience().get(0))
+                ? OAuth2TokenValidatorResult.success()
+                : failure("Token audience is not valid for LevelUp");
+        OAuth2TokenValidator<Jwt> applicationValidator = jwt ->
+                "LEVELUP".equals(jwt.getClaims().get("application"))
+                        ? OAuth2TokenValidatorResult.success()
+                        : failure("Token is not issued for LevelUp");
+        OAuth2TokenValidator<Jwt> rolesValidator = jwt -> {
+            Object roles = jwt.getClaims().get("roles");
+            return roles instanceof List<?> list && !list.isEmpty()
+                    && list.stream().allMatch(role -> role instanceof String value && LEVELUP_ROLES.contains(value))
+                    ? OAuth2TokenValidatorResult.success()
+                    : failure("Token contains missing or non-LevelUp roles");
+        };
+        OAuth2TokenValidator<Jwt> expirationValidator = jwt -> jwt.getExpiresAt() != null
+                ? OAuth2TokenValidatorResult.success()
+                : failure("Token expiration is required");
+
+        verifier.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
+                new JwtTimestampValidator(),
+                new JwtIssuerValidator(issuer),
+                audienceValidator,
+                applicationValidator,
+                rolesValidator,
+                expirationValidator));
+        return new CentralAuthJwtDecoder(verifier, users);
     }
 
-    @Bean
-    JwtEncoder jwtEncoder(SecretKey jwtSecretKey) {
-        return new NimbusJwtEncoder(new ImmutableSecret<>(jwtSecretKey));
-    }
-
-    @Bean
-    JwtDecoder jwtDecoder(SecretKey jwtSecretKey) {
-        NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(jwtSecretKey)
-                .macAlgorithm(MacAlgorithm.HS256).build();
-        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
-                new JwtTimestampValidator(Duration.ZERO), new JwtIssuerValidator(ISSUER)));
-        return decoder;
+    private static OAuth2TokenValidatorResult failure(String description) {
+        return OAuth2TokenValidatorResult.failure(
+                new OAuth2Error("invalid_token", description, null));
     }
 }

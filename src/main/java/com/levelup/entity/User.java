@@ -16,6 +16,10 @@ public class User {
     private String email;
     @Column(name = "password_hash", length = 100)
     private String passwordHash;
+    @Column(name = "central_subject")
+    private UUID centralSubject;
+    @Column(nullable = false)
+    private boolean enabled = true;
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
     @Column(name = "updated_at", nullable = false)
@@ -34,4 +38,8 @@ public class User {
     public String getName() { return name; }
     public String getEmail() { return email; }
     public String getPasswordHash() { return passwordHash; }
+    public UUID getCentralSubject() { return centralSubject; }
+    public boolean isEnabled() { return enabled; }
+    public void setCentralSubject(UUID centralSubject) { this.centralSubject = centralSubject; }
+    public void setEnabled(boolean enabled) { this.enabled = enabled; }
 }

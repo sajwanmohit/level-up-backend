@@ -1,7 +1,5 @@
 package com.levelup.controller;
 
-import com.levelup.dto.AuthDtos.LoginRequest;
-import com.levelup.dto.AuthDtos.LoginResponse;
 import com.levelup.dto.AuthDtos.SignupRequest;
 import com.levelup.service.AuthService;
 import jakarta.validation.Valid;
@@ -26,8 +24,4 @@ public class AuthController {
         return ResponseEntity.status(201).build();
     }
 
-    @PostMapping("/login")
-    public LoginResponse login(@Valid @RequestBody LoginRequest request) {
-        return auth.login(request);
-    }
 }

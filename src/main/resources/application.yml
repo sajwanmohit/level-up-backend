@@ -13,8 +13,11 @@ server:
   port: ${PORT:${SERVER_PORT:8080}}
 app:
   auth:
-    jwt-signing-key: ${JWT_SECRET:${JWT_SIGNING_KEY}}
-    token-expiration-seconds: ${AUTH_TOKEN_EXPIRATION_SECONDS:900}
+    issuer: ${AUTH_ISSUER:https://auth.example.com}
+    jwk-set-uri: ${AUTH_JWKS_URI:https://auth.example.com/.well-known/jwks.json}
+    allowed-audiences: ${AUTH_ALLOWED_AUDIENCES:LEVELUP,levelup-web}
+  central-auth:
+    base-url: ${CENTRAL_AUTH_BASE_URL:http://localhost:8081}
 springdoc:
   swagger-ui:
     path: /swagger-ui.html

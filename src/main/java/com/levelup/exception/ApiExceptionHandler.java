@@ -12,6 +12,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.bind.annotation.*;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
+import com.levelup.service.CentralAuthUnavailableException;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
@@ -21,6 +22,11 @@ public class ApiExceptionHandler {
     ResponseEntity<ApiError> notFound(ResourceNotFoundException ex, HttpServletRequest request) { return response(HttpStatus.NOT_FOUND, "NOT_FOUND", ex.getMessage(), request); }
     @ExceptionHandler(ConflictException.class)
     ResponseEntity<ApiError> conflict(ConflictException ex, HttpServletRequest request) { return response(HttpStatus.CONFLICT, "CONFLICT", ex.getMessage(), request); }
+    @ExceptionHandler(CentralAuthUnavailableException.class)
+    ResponseEntity<ApiError> centralAuthUnavailable(HttpServletRequest request) {
+        return response(HttpStatus.SERVICE_UNAVAILABLE, "CENTRAL_AUTH_UNAVAILABLE",
+                "Central Auth could not complete account registration", request);
+    }
     @ExceptionHandler(BadCredentialsException.class)
     ResponseEntity<ApiError> invalidCredentials(HttpServletRequest request) {
         return response(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Invalid email or password", request);

@@ -9,6 +9,7 @@ import java.util.UUID;
 import com.levelup.dto.ExerciseCatalogDtos.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 @Service
 @Transactional
@@ -16,6 +17,7 @@ public class CatalogService {
     private final UserRepository users;
     private final ExerciseRepository exercises;
     public CatalogService(UserRepository users, ExerciseRepository exercises) { this.users = users; this.exercises = exercises; }
+    @PreAuthorize("hasAuthority('LEVELUP_CATALOG_MANAGER')")
     public ExerciseResponse createExercise(ExerciseRequest request) {
         Exercise exercise=new Exercise(request.name(),request.description(),request.muscleGroup(),request.equipment(),
                 request.movementType(),request.compound());
@@ -28,12 +30,17 @@ public class CatalogService {
     public List<ExerciseResponse> exercises() { return exercises.findAllByOrderByNameAsc().stream().map(ExerciseResponse::from).toList(); }
     public User user(UUID id) { return users.findById(id).orElseThrow(() -> new ResourceNotFoundException("User", id)); }
     public Exercise exercise(UUID id) { return exercises.findById(id).orElseThrow(() -> new ResourceNotFoundException("Exercise", id)); }
+    @PreAuthorize("hasAuthority('LEVELUP_CATALOG_MANAGER')")
     public ExerciseDetailResponse updateExercise(UUID id, ExerciseUpdateRequest r) {
         Exercise exercise=exercise(id);
         exercise.update(r.name(),r.description(),r.muscleGroup(),r.equipment(),r.movementType(),r.compound(),
                 r.secondaryMuscleGroups(),r.movementPattern(),r.difficulty(),r.executionInstructions(),
                 r.mediaProvider(),r.mediaReference());
         return detail(exercises.save(exercise));
+    }
+    @PreAuthorize("hasAuthority('LEVELUP_CATALOG_MANAGER')")
+    public void deleteExercise(UUID id) {
+        exercises.delete(exercise(id));
     }
     public java.util.List<ExerciseDetailResponse> filter(String equipment,String muscleGroup,String avoid) {
         return exercises.findAllByOrderByNameAsc().stream()

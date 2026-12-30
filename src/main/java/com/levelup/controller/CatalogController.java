@@ -25,6 +25,11 @@ public class CatalogController {
     public ExerciseDetailResponse updateExercise(@PathVariable java.util.UUID id, @Valid @RequestBody ExerciseUpdateRequest request) {
         return catalog.updateExercise(id, request);
     }
+    @DeleteMapping("/exercises/{id}")
+    public ResponseEntity<Void> deleteExercise(@PathVariable java.util.UUID id) {
+        catalog.deleteExercise(id);
+        return ResponseEntity.noContent().build();
+    }
     @GetMapping("/exercises/filter")
     public List<ExerciseDetailResponse> filterExercises(@RequestParam(required=false) String equipment,
                                                          @RequestParam(required=false) String muscleGroup,
