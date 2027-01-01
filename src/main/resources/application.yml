@@ -3,6 +3,11 @@ spring:
     name: level-up-backend
   profiles:
     default: local
+  data:
+    redis:
+      url: ${REDIS_URL:redis://localhost:6379}
+      timeout: ${REDIS_TIMEOUT:2s}
+      connect-timeout: ${REDIS_CONNECT_TIMEOUT:2s}
   jpa:
     hibernate:
       ddl-auto: validate
@@ -43,6 +48,20 @@ app:
     allowed-audiences: ${AUTH_ALLOWED_AUDIENCES:LEVELUP,levelup-web}
   central-auth:
     base-url: ${CENTRAL_AUTH_BASE_URL:http://localhost:8081}
+    service-assertion:
+      enabled: ${LEVELUP_CENTRAL_AUTH_ASSERTION_ENABLED:false}
+      issuer: ${LEVELUP_ASSERTION_ISSUER:level-up-backend}
+      key-id: ${LEVELUP_ASSERTION_KEY_ID:}
+      private-key-base64: ${LEVELUP_ASSERTION_PRIVATE_KEY_BASE64:}
+service:
+  assertion:
+    required: ${SERVICE_ASSERTION_REQUIRED:false}
+    audience: level-up-backend
+    gateway-issuer: ${GATEWAY_ASSERTION_ISSUER:api-gateway}
+    gateway-public-keys: ${GATEWAY_ASSERTION_PUBLIC_KEYS:}
+    maximum-lifetime: ${SERVICE_ASSERTION_MAXIMUM_LIFETIME:PT15S}
+    maximum-body-bytes: ${SERVICE_ASSERTION_MAXIMUM_BODY_BYTES:10485760}
+    clock-skew: ${SERVICE_ASSERTION_CLOCK_SKEW:PT2S}
 springdoc:
   swagger-ui:
     path: /swagger-ui.html
