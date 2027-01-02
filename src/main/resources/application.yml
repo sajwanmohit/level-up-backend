@@ -3,18 +3,65 @@ spring:
     name: level-up-backend
   profiles:
     default: local
+  data:
+    redis:
+      url: ${REDIS_URL:redis://localhost:6379}
+      timeout: ${REDIS_TIMEOUT:2s}
+      connect-timeout: ${REDIS_CONNECT_TIMEOUT:2s}
   jpa:
     hibernate:
       ddl-auto: validate
     open-in-view: false
   flyway:
-    enabled: true
+    enabled: ${SPRING_FLYWAY_ENABLED:true}
+  datasource:
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:10}
+      minimum-idle: ${DB_POOL_MIN_IDLE:2}
+      connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:30000}
+      max-lifetime: ${DB_CONNECTION_MAX_LIFETIME_MS:1800000}
+  lifecycle:
+    timeout-per-shutdown-phase: ${SERVER_SHUTDOWN_TIMEOUT:20s}
 server:
   port: ${PORT:${SERVER_PORT:8080}}
+  shutdown: graceful
+  tomcat:
+    connection-timeout: ${SERVER_CONNECTION_TIMEOUT:5s}
+management:
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+  endpoints:
+    web:
+      exposure:
+        include: [health, info, prometheus]
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
 app:
   auth:
-    jwt-signing-key: ${JWT_SECRET:${JWT_SIGNING_KEY}}
-    token-expiration-seconds: ${AUTH_TOKEN_EXPIRATION_SECONDS:900}
+    issuer: ${AUTH_ISSUER:https://auth.example.com}
+    jwk-set-uri: ${AUTH_JWKS_URI:https://auth.example.com/.well-known/jwks.json}
+    allowed-audiences: ${AUTH_ALLOWED_AUDIENCES:LEVELUP,levelup-web}
+  central-auth:
+    base-url: ${CENTRAL_AUTH_BASE_URL:http://localhost:8081}
+    service-assertion:
+      enabled: ${LEVELUP_CENTRAL_AUTH_ASSERTION_ENABLED:false}
+      issuer: ${LEVELUP_ASSERTION_ISSUER:level-up-backend}
+      key-id: ${LEVELUP_ASSERTION_KEY_ID:}
+      private-key-base64: ${LEVELUP_ASSERTION_PRIVATE_KEY_BASE64:}
+service:
+  assertion:
+    required: ${SERVICE_ASSERTION_REQUIRED:false}
+    audience: level-up-backend
+    gateway-issuer: ${GATEWAY_ASSERTION_ISSUER:api-gateway}
+    gateway-public-keys: ${GATEWAY_ASSERTION_PUBLIC_KEYS:}
+    maximum-lifetime: ${SERVICE_ASSERTION_MAXIMUM_LIFETIME:PT15S}
+    maximum-body-bytes: ${SERVICE_ASSERTION_MAXIMUM_BODY_BYTES:10485760}
+    clock-skew: ${SERVICE_ASSERTION_CLOCK_SKEW:PT2S}
 springdoc:
   swagger-ui:
     path: /swagger-ui.html

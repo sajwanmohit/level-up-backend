@@ -1,4 +1,7 @@
 spring:
+  data:
+    redis:
+      url: ${REDIS_URL:redis://localhost:6379}
   datasource:
     url: ${DATABASE_URL:jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}}
     username: ${DATABASE_USERNAME:${DB_USERNAME}}
@@ -7,3 +10,10 @@ spring:
     show-sql: false
   cors:
     allowed-origin: ${CORS_ALLOWED_ORIGINS:${FRONTEND_URL:http://localhost:5173}}
+app:
+  central-auth:
+    service-assertion:
+      enabled: false
+service:
+  assertion:
+    required: false

@@ -14,13 +14,15 @@ Requirements: Docker with Compose and Java 21/Maven if running outside container
 
 ```sh
 cp .env.example .env
-# Change DB_PASSWORD and JWT_SIGNING_KEY to local-only values.
+# Change DB_PASSWORD and configure Central Auth for your environment.
 docker compose up --build
 ```
 
 Alternatively start only the local database with `docker compose up -d postgres`, then run `SPRING_PROFILES_ACTIVE=local mvn spring-boot:run`. Local database credentials and the JWT signing key are read from `.env`; copy `.env.example` to `.env` and replace its placeholders. Docker Compose loads `.env` automatically. When running Maven directly, export the variables from `.env` in your shell or configure them in your IDE run configuration. Generate the local signing key with `openssl rand -base64 32`. The application is available at `http://localhost:8080`; Swagger UI is at `/swagger-ui.html` and OpenAPI JSON at `/v3/api-docs`.
 
 ## Environment and database
+
+See [OPERATIONS.md](OPERATIONS.md) for staging/production settings, controlled migrations, health/metrics and the release checklist.
 
 `application.yml` contains common safe defaults and selects `local` as the default profile. `application-local.yml` connects to local Postgres. `application-prod.yml` requires production database host, port, database, user and password variables. Never commit `.env` or production credentials. Render's PostgreSQL internal connection values should be provided through its environment settings.
 
@@ -32,8 +34,10 @@ Alternatively start only the local database with `docker compose up -d postgres`
 | `DB_HOST` | `localhost` for host-run application; Compose overrides to `postgres` when `DATABASE_URL` is unset. |
 | `DB_PORT` | `5432` |
 | `DB_NAME` | `levelup` |
-| `JWT_SECRET` | Preferred Base64-encoded random key of at least 32 bytes; `JWT_SIGNING_KEY` remains supported. Generate with `openssl rand -base64 32`. Rotating it invalidates issued tokens. |
-| `AUTH_TOKEN_EXPIRATION_SECONDS` | Access-token lifetime; defaults to `900` seconds (15 minutes). |
+| `CENTRAL_AUTH_BASE_URL` | Central Auth service base URL used for server-side signup; local Docker defaults to `http://host.docker.internal:8081`. |
+| `AUTH_ISSUER` | Expected Central Auth JWT issuer; defaults to `https://auth.example.com`. |
+| `AUTH_JWKS_URI` | Trusted Central Auth public-key set URI; defaults to `https://auth.example.com/.well-known/jwks.json`. |
+| `AUTH_ALLOWED_AUDIENCES` | Exact comma-separated audiences accepted by LevelUp; defaults to `LEVELUP,levelup-web`. |
 | `SERVER_PORT` | `8080` |
 | `CORS_ALLOWED_ORIGINS` | Optional comma-separated allowed origins; `FRONTEND_URL` remains the single-origin fallback. |
 | `FRONTEND_URL` | Local `http://localhost:5173`; production defaults to `https://level-up-frontend-rho.vercel.app`. |
@@ -219,12 +223,12 @@ Meals can be logged with `POST /api/v1/nutrition/daily/{date}/meals` using a req
 
 | Method and path | Request / response |
 |---|---|
-| `POST /api/v1/auth/signup` | `{ "name": "...", "email": "...", "password": "..." }`. Name/email follow the existing validation; password must be 8–72 characters and no more than 72 UTF-8 bytes for BCrypt. Email is trimmed and lower-cased. Returns `201` with no body. |
-| `POST /api/v1/auth/login` | `{ "email": "...", "password": "..." }`. Returns exactly `{ "user": { "id": "uuid", "name": "...", "email": "..." }, "accessToken": "..." }`. Unknown email and incorrect password return the same `401` credential error. |
+| `POST /api/v1/auth/signup` | `{ "name": "...", "email": "...", "password": "..." }`. Name/email follow validation; password must be 12–72 characters and no more than 72 UTF-8 bytes. Email is trimmed and lower-cased. LevelUp provisions a Central Auth `LEVELUP` identity and local account, then returns `201` with no body. |
+| `POST /api/v1/auth/login` | Disabled. Authenticate with Central Auth's approved login/SSO flow; send its LevelUp application-scoped bearer token to this API. |
 
-Passwords are stored as BCrypt hashes. Login issues an HS256 JWT with the user's UUID as `sub`, issuer `level-up-backend`, and an expiry set by `AUTH_TOKEN_EXPIRATION_SECONDS` (default 900 seconds). The signing key comes from the required `JWT_SIGNING_KEY` server environment variable; it must be a Base64-encoded random key of at least 32 bytes and is never stored in the repository. Send it as `Authorization: Bearer <accessToken>`.
+LevelUp does not issue local JWTs or store signup passwords. It validates Central Auth RS256 signatures via JWKS, issuer, expiry, exact audience (`LEVELUP` or `levelup-web` by default), application claim and role list. The Central Auth UUID subject is resolved through `app_user.central_subject` to the existing local UUID before ownership checks run. Unmapped or ambiguous subjects and disabled local accounts fail closed. Public signup always requests only `LEVELUP_USER`; browser role fields are ignored. Exercise catalog mutations require `LEVELUP_CATALOG_MANAGER`, independently enforced by endpoint and service checks. See [MIGRATION.md](MIGRATION.md) for existing-account linking, validation queries, count reporting and rollback.
 
-Every `/api/v1/**` endpoint requires a valid, unexpired token except `POST /api/v1/auth/signup` and `POST /api/v1/auth/login`. User IDs supplied in query parameters or workout request bodies must match the token subject; a mismatch is rejected with `403`. Access to workouts, their exercise sessions/sets, daily analytics, and personal records is limited to the owning user. Missing, invalid, and expired tokens return `401`. The two authentication POST routes and API documentation routes are public. The former passwordless `POST /api/v1/users` route is no longer available.
+Every `/api/v1/**` endpoint requires a valid Central Auth token except `POST /api/v1/auth/signup`. User IDs supplied in query parameters or workout request bodies must match the mapped local UUID; a mismatch is rejected with `403`. Access to workouts, exercise sessions/sets, nutrition, profiles, schedules, adaptive records and personal records is limited to the owning user. Missing, invalid, expired, disabled and unmapped tokens return `401`. API documentation routes remain public. The former passwordless `POST /api/v1/users` route is no longer available.
 
 ### Request logging
 
@@ -294,4 +298,4 @@ git push -u origin main
 
 ## Render deployment
 
-Deploy the Dockerfile as a Render Web Service and provision a separate Render PostgreSQL database. Set `SPRING_PROFILES_ACTIVE=prod`, either a JDBC `DATABASE_URL` or `DB_HOST`/`DB_PORT`/`DB_NAME`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`, and a securely generated `JWT_SECRET` in Render's environment secrets. Existing `DB_USERNAME`, `DB_PASSWORD`, and `JWT_SIGNING_KEY` names remain supported. Optionally set `AUTH_TOKEN_EXPIRATION_SECONDS` and `CORS_ALLOWED_ORIGINS` (comma-separated). The default CORS origin is `https://level-up-frontend-rho.vercel.app`. Use the database's private/internal host where available, and do not add PostgreSQL to the application container. The server listens on Render's `PORT` when provided (otherwise `SERVER_PORT`, defaulting to `8080`). Flyway applies pending migrations when the application starts. Configure a health-check path appropriate to your deployment (for example `/v3/api-docs`).
+Deploy the Dockerfile as a Render Web Service and provision a separate Render PostgreSQL database. Set `SPRING_PROFILES_ACTIVE=prod`, database connection settings, `CENTRAL_AUTH_BASE_URL`, `AUTH_ISSUER`, `AUTH_JWKS_URI` and `AUTH_ALLOWED_AUDIENCES` in the environment. Production Central Auth and JWKS endpoints must be trusted HTTPS endpoints; never configure a test key or local issuer in production. Optionally set `CORS_ALLOWED_ORIGINS`. The default CORS origin is `https://level-up-frontend-rho.vercel.app`. Use the database's private/internal host where available, and do not add PostgreSQL to the application container. The server listens on Render's `PORT` when provided (otherwise `SERVER_PORT`, defaulting to `8080`). Flyway applies pending migrations when the application starts. Configure a health-check path appropriate to your deployment (for example `/v3/api-docs`).

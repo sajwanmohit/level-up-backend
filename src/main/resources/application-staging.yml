@@ -1,0 +1,17 @@
+spring:
+  data:
+    redis:
+      url: ${REDIS_URL}
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}}
+    username: ${DATABASE_USERNAME:${DB_USERNAME}}
+    password: ${DATABASE_PASSWORD:${DB_PASSWORD}}
+service:
+  assertion:
+    required: ${SERVICE_ASSERTION_REQUIRED:true}
+app:
+  central-auth:
+    service-assertion:
+      enabled: ${LEVELUP_CENTRAL_AUTH_ASSERTION_ENABLED:true}
+  cors:
+    allowed-origin: ${CORS_ALLOWED_ORIGINS}
